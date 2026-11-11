@@ -21,4 +21,4 @@ data/manifests/
 .vscode/
 
 .env
-
+uv.lock
