@@ -1,0 +1,16 @@
+data_root: ./data
+image_size: 512
+input_channels: 1
+target_channel: 193
+target_feature: coronal_hole
+
+normalization:
+  method: percentile
+  lower_percentile: 1
+  upper_percentile: 99
+
+splits:
+  train: 0.70
+  validation: 0.15
+  test: 0.15
+  strategy: temporal
