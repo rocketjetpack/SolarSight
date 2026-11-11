@@ -1,15 +1,406 @@
 # SolarSight
 
-Solar image segmentation, analysis, and visualization using SDO/AIA observations.
+Machine-learning segmentation of solar corona structures in SDO/AIA imagery, plus scientific
+and artistic visualization of what the model finds.
 
-## Setup
+SolarSight has two goals:
 
-```bash
-uv sync
+1. **Science:** train a model that finds and segments solar structures in Solar Dynamics
+   Observatory (SDO) Atmospheric Imaging Assembly (AIA) images. It starts with **coronal
+   holes** (AIA 193 Å) and moves on to **active regions** (AIA 171 Å).
+2. **Visualization:** turn the detections into compelling images, such as solar portraits,
+   feature maps, views of model uncertainty, and an interactive atlas of observed features.
+
+> **Status: early development.** The annotation ingest pipeline is complete and validated.
+> The model, training, inference and app modules are scaffolded but not yet functional. See
+> [Project status](#project-status).
+
+---
+
+## Contents
+
+- [Project status](#project-status)
+- [Repository layout](#repository-layout)
+- [Getting started](#getting-started)
+- [Data: SCSS-Net annotations](#data-scss-net-annotations)
+- [The SolarAnnotation schema](#the-solarannotation-schema)
+- [Usage](#usage)
+- [Configuration](#configuration)
+- [Modeling approach (planned)](#modeling-approach-planned)
+- [Development](#development)
+- [Roadmap](#roadmap)
+- [Acknowledgements and data credits](#acknowledgements-and-data-credits)
+- [License](#license)
+
+---
+
+## Project status
+
+| Component | Location | Status |
+|---|---|---|
+| SCSS-Net annotation ingest and validation | `src/solarsight/data/scss_net_ingest.py` | Implemented |
+| Annotation data contract (Pydantic) | `src/solarsight/models/annotations.py` | Implemented |
+| Bulk conversion script | `scripts/convert_scss_net.py` | Implemented |
+| Annotation and image overlay exploration | `notebooks/explore_scss_net.ipynb` | Implemented |
+| FITS reader | `src/solarsight/data/fits_reader.py` | Minimal helper |
+| U-Net model builder | `src/solarsight/models/unet.py` | Stub (hard-coded parameters) |
+| BCE + Dice loss | `src/solarsight/training/losses.py` | Stub |
+| Inference helper | `src/solarsight/inference/predict.py` | Stub |
+| AIA image retrieval and mask rasterization | — | Not started |
+| Dataset, dataloader and training loop | `src/solarsight/training/` | Not started |
+| Evaluation and analysis | `src/solarsight/analysis/` | Not started |
+| Visualization and atlas | `src/solarsight/visualization/`, `outputs/atlas/` | Not started |
+| Streamlit app | `app/streamlit_app.py` | Placeholder page |
+
+The YAML files in `configs/` describe the intended training setup, but **no code reads
+them yet**.
+
+---
+
+## Repository layout
+
+```text
+solarsight/
+├── app/
+│   ├── streamlit_app.py        # Interactive front end (placeholder)
+│   └── components/             # Future UI components
+├── configs/
+│   ├── data.yaml               # Image size, target feature, normalization, splits
+│   ├── model_unet.yaml         # U-Net architecture and encoder
+│   └── train.yaml              # Optimizer and training hyperparameters
+├── data/                       # Most of this is git-ignored (see below)
+│   ├── sources/scss-net/       # Git submodule: upstream SCSS-Net repository
+│   ├── annotations/            # Generated: validated SolarSight JSON annotations
+│   │   ├── ar/                 #   Active regions (AIA 171 Å)
+│   │   ├── ch/                 #   Coronal holes (AIA 193 Å)
+│   │   └── reports/            #   Rejected-record reports from ingest
+│   ├── raw/aia/                # Future: downloaded AIA imagery
+│   ├── processed/              # Future: preprocessed images and masks
+│   ├── manifests/              # Future: image and annotation pairing manifests
+│   └── splits/                 # Future: train/validation/test splits
+├── notebooks/
+│   └── explore_scss_net.ipynb  # SCSS-Net exploration and overlay validation
+├── notes/
+│   └── GeneralNotes.md         # Design notes and dated work log
+├── scripts/
+│   └── convert_scss_net.py     # Bulk SCSS-Net → SolarSight JSON conversion
+├── src/solarsight/
+│   ├── data/                   # Ingest and I/O (SCSS-Net ingest, FITS reader)
+│   ├── models/                 # Data contracts and network definitions
+│   ├── training/               # Losses (training loop to come)
+│   ├── inference/              # Prediction helpers
+│   ├── analysis/               # Evaluation (empty)
+│   └── visualization/          # Plotting and atlas (empty)
+├── tests/
+├── checkpoints/  experiments/  outputs/  docs/   # Reserved for later stages
+└── pyproject.toml
 ```
 
-## Project goals
+`data/raw/`, `data/processed/`, `data/manifests/`, `data/annotations/` and all
+`*.fits`, `*.fits.gz` and `*.jp2` files are git-ignored. You regenerate them locally. You
+don't commit them.
 
-- Segment solar features such as coronal holes and active regions.
-- Evaluate segmentation against reference annotations.
-- Generate scientific visualizations and an interactive solar atlas.
+---
+
+## Getting started
+
+### Prerequisites
+
+- Python **3.11 or 3.12** (`requires-python = ">=3.11,<3.13"`). Development uses 3.12.
+- [uv](https://docs.astral.sh/uv/) for environment and dependency management.
+- Git, with submodule support.
+- Optional: a CUDA-capable GPU for training. PyTorch is a core dependency.
+
+### Install
+
+```bash
+# Clone with the SCSS-Net submodule
+git clone --recurse-submodules git@github.com:rocketjetpack/SolarSight.git
+cd SolarSight
+
+# If you already cloned without submodules:
+git submodule update --init --recursive
+
+# Create the environment and install SolarSight (editable) with its dependencies
+uv sync
+
+# Include the development tools (pytest, ruff, mypy, JupyterLab, ...)
+uv sync --extra dev
+```
+
+If you need local environment variables, copy `.env.example` to `.env`. Git ignores `.env`.
+
+---
+
+## Data: SCSS-Net annotations
+
+SolarSight's first training labels come from **SCSS-Net**
+([paper](https://doi.org/10.1093/mnras/stab2536), [arXiv](https://arxiv.org/abs/2109.10834),
+[repository](https://github.com/space-lab-sk/scss-net)). It is a published set of
+hand-curated polygon annotations for solar active regions and coronal holes. The repository
+is a git submodule at `data/sources/scss-net/`.
+
+SCSS-Net ships annotations only. **It doesn't include SDO imagery.** You fetch the matching
+images separately. The exploration notebook uses the
+[Helioviewer API](https://api.helioviewer.org/docs/v2/).
+
+### Source archives
+
+| Archive | Feature | AIA wavelength | Polygon marker |
+|---|---|---|---|
+| `data/sources/scss-net/data/ar_custom.zip` | Active region | 171 Å | `AR:` |
+| `data/sources/scss-net/data/ch_custom.zip` | Coronal hole | 193 Å | `CH:` |
+
+Each archive holds one `.txt` file per observation, named like
+`2012_01_03__00_00_12_34__SDO_AIA_AIA_171.txt`:
+
+```text
+DATE: 2012-01-03 00:00:12.340
+RADIUS: 1625.8715275062357
+
+CH: 0
+  2024.4561 2315.031
+  2092.8407 2512.1392
+  ...
+CH: 1
+  ...
+```
+
+- `DATE` is the observation time. It has no time zone, and SolarSight interprets it as
+  **UTC**.
+- `RADIUS` is the apparent solar-disk radius, in pixels.
+- Each `CH:`/`AR:` block is one polygon, given as `x y` vertex pairs.
+- Coordinates are in **4096 × 4096** pixel space. Scale them for other resolutions; for
+  example, multiply by 0.25 for a 1024 × 1024 Helioviewer image.
+
+### Ingest and validation
+
+`solarsight.data.scss_net_ingest` reads the TXT files **directly from the ZIP archives**.
+It never extracts or modifies the originals. It parses and validates each file, then
+converts it into a `SolarAnnotation` model. It checks that:
+
+- the archive name is one of the supported archives, and every member sits in the
+  expected directory;
+- the wavelength in the filename matches the archive (171 Å for AR, 193 Å for CH);
+- `DATE` and `RADIUS` each appear exactly once, and `RADIUS` is a finite positive number;
+- polygon markers match the archive (no `CH:` blocks inside the AR archive) and polygon IDs
+  are unique;
+- every coordinate is a finite number, and no coordinates appear before a polygon header;
+- each polygon has **at least 3 vertices**, and each observation has **at least 1
+  polygon**.
+
+**Rejection policy:** if any part of an observation fails validation, the whole
+observation is dropped. SolarSight doesn't repair it or drop only the bad polygon. A
+feature that is visible but unlabelled would teach the model to call it background. A file
+with zero polygons is ambiguous: it could mean "no feature present" or "not labelled", so
+it is excluded too. See `notes/GeneralNotes.md` for the reasoning.
+
+Current ingest results:
+
+| Archive | Source records | Converted | Rejected | Rejection reasons |
+|---|---:|---:|---:|---|
+| `ar_custom.zip` | 533 | 528 | 5 | Polygons with fewer than 3 vertices |
+| `ch_custom.zip` | 537 | 525 | 12 | 4 with fewer than 3 vertices; 8 with no polygons |
+| **Total** | **1070** | **1053** | **17** | |
+
+Rejected records are written to `data/annotations/reports/<archive>_invalid.json`, with the
+file name, error type and message for each.
+
+---
+
+## The SolarAnnotation schema
+
+`solarsight.models.annotations.SolarAnnotation` is the contract that every downstream
+stage (rasterization, training, evaluation) relies on. The models are strict: unknown
+fields are rejected, NaN and infinity are not allowed, and timestamps must include a time
+zone.
+
+```jsonc
+{
+  "schema_version": "1.0",
+  "source": {
+    "repository": "scss-net",
+    "archive": "ar_custom.zip",
+    "original_file": "ar_custom/2012_01_03__00_00_12_34__SDO_AIA_AIA_171.txt"
+  },
+  "observation": {
+    "timestamp": "2012-01-03T00:00:12.340000Z",   // timezone-aware, UTC
+    "observatory": "SDO",
+    "instrument": "AIA",
+    "wavelength_angstrom": 171
+  },
+  "image_geometry": {
+    "width": 4096,
+    "height": 4096,
+    "solar_radius_pixels": 1625.8715275062357
+  },
+  "coordinate_system": {
+    "type": "image_pixel",
+    "origin": "upper_left",                          // upper_left | lower_left | unknown
+    "indexing": "unknown",                           // zero_based | one_based | unknown
+    "convention_validation_status": "sample_validated"
+  },
+  "feature_type": "active_region",                   // active_region | coronal_hole
+  "polygons": [
+    { "source_id": 0, "vertices": [[2024.4561, 2315.031], [2092.8407, 2512.1392], "..."] }
+  ]
+}
+```
+
+**Coordinate conventions.** An upper-left origin was confirmed by overlaying sample
+annotations on Helioviewer imagery in the exploration notebook, so it is recorded as
+`sample_validated`. Whether pixels are indexed from 0 or 1 isn't known yet, so `indexing`
+is `"unknown"`. Code that rasterizes masks should read these fields rather than assume a
+convention.
+
+---
+
+## Usage
+
+### Convert SCSS-Net archives to SolarSight JSON
+
+Run the script from the repository root; it uses relative paths.
+
+```bash
+uv run python scripts/convert_scss_net.py
+```
+
+It writes one JSON file per valid observation to `data/annotations/{ar,ch}/` and a
+rejection report to `data/annotations/reports/`, then prints converted and rejected counts
+for each archive.
+
+### Use the ingest API directly
+
+```python
+from solarsight.data.scss_net_ingest import IngestionIssue, iter_scss_net_annotations
+
+issues: list[IngestionIssue] = []
+
+for annotation in iter_scss_net_annotations(
+    "data/sources/scss-net/data/ch_custom.zip",
+    on_invalid="skip",   # or "raise" (default) to stop at the first invalid record
+    issues=issues,       # required when on_invalid="skip"
+):
+    print(annotation.observation.timestamp, len(annotation.polygons))
+
+print(f"{len(issues)} records rejected")
+```
+
+### Load and re-validate converted annotations
+
+```python
+from pathlib import Path
+
+from solarsight.models.annotations import SolarAnnotation
+
+for feature_dir in ("ar", "ch"):
+    files = sorted(Path("data/annotations", feature_dir).glob("*.json"))
+    annotations = [
+        SolarAnnotation.model_validate_json(p.read_text(encoding="utf-8")) for p in files
+    ]
+    print(f"{feature_dir.upper()}: {len(annotations)} records validated")
+```
+
+### Explore annotations against real imagery
+
+```bash
+uv run --extra dev jupyter lab notebooks/explore_scss_net.ipynb
+```
+
+The notebook picks a random annotation and requests the matching 1024 × 1024 AIA image from
+Helioviewer, which needs internet access. It then overlays the scaled polygons on the image
+and converts the record into the `SolarAnnotation` format.
+
+### Streamlit app (placeholder)
+
+```bash
+uv run streamlit run app/streamlit_app.py
+```
+
+---
+
+## Configuration
+
+These files describe the planned pipeline. No code reads them yet.
+
+| File | Key settings |
+|---|---|
+| `configs/data.yaml` | 512 px input, 1 channel, target 193 Å `coronal_hole`; 1st–99th percentile normalization; 70/15/15 **temporal** split |
+| `configs/model_unet.yaml` | U-Net, ResNet-34 encoder with ImageNet weights, 1 input channel, 1 output class, raw logits |
+| `configs/train.yaml` | seed 42, 75 epochs, batch 16, LR 1e-3, weight decay 1e-4, mixed precision, early-stopping patience 10 |
+
+---
+
+## Modeling approach (planned)
+
+1. **Image retrieval.** For each annotation, fetch the AIA image at the matching timestamp
+   and wavelength (Helioviewer for previews; JSOC/`drms` or `sunpy` for science-grade
+   FITS).
+2. **Mask rasterization.** Rasterize polygons at 4096 × 4096, downsample to the training
+   resolution, and mask out pixels beyond `solar_radius_pixels` from disk center. This
+   follows the original SCSS-Net workflow.
+3. **Preprocessing.** Apply percentile clipping and normalization, then resize to 512 × 512.
+4. **Splits.** Split by time, not at random. Consecutive observations are strongly
+   correlated, so a random split would leak information into the validation and test sets.
+5. **Model.** Use a binary U-Net (`segmentation-models-pytorch`, ResNet-34 encoder),
+   trained with a combined BCE + soft-Dice loss.
+6. **Evaluation and visualization.** Compute IoU and Dice against the held-out
+   annotations, map uncertainty, and build the feature atlas.
+
+---
+
+## Development
+
+```bash
+uv sync --extra dev
+
+uv run pytest              # run tests (testpaths=tests, pythonpath=src)
+uv run pytest --cov=solarsight
+uv run ruff check .        # lint: pycodestyle, pyflakes, isort, pyupgrade; line length 100
+uv run mypy src
+```
+
+The project log in `notes/GeneralNotes.md` records design decisions, with dates. Add to it
+when you make a choice that affects the data or the model.
+
+---
+
+## Roadmap
+
+- [x] Explore SCSS-Net and validate annotation overlays on AIA imagery
+- [x] Define the `SolarAnnotation` data contract
+- [x] Ingest and validate all SCSS-Net AR and CH annotations (1053 records)
+- [ ] Unit tests for the SCSS-Net ingest pipeline
+- [ ] AIA image download and caching for each annotation
+- [ ] Polygon → mask rasterization with solar-disk masking
+- [ ] Dataset manifests and temporal train/validation/test splits
+- [ ] Config-driven model, dataset and training loop (TensorBoard/MLflow tracking)
+- [ ] Coronal-hole segmentation baseline and evaluation
+- [ ] Active-region segmentation
+- [ ] Visualizations: solar portraits, feature maps, uncertainty maps
+- [ ] Interactive solar atlas and Streamlit inference app
+
+---
+
+## Acknowledgements and data credits
+
+- **SCSS-Net**: Mackovjak, Š., Harman, M., Maslej-Krešňáková, V., & Butka, P. (2021).
+  *SCSS-Net: solar corona structures segmentation by deep learning.* Monthly Notices of
+  the Royal Astronomical Society, 508(3), 3111–3124.
+  <https://doi.org/10.1093/mnras/stab2536>
+- **SDO/AIA**: data courtesy of NASA/SDO and the AIA science team.
+- **Helioviewer**: imagery retrieved through the [Helioviewer.org](https://helioviewer.org) API.
+- Built with [SunPy](https://sunpy.org), [Astropy](https://www.astropy.org),
+  [PyTorch](https://pytorch.org) and
+  [segmentation-models-pytorch](https://github.com/qubvel-org/segmentation_models.pytorch).
+
+---
+
+## License
+
+SolarSight's code is released under the MIT License, as declared in `pyproject.toml`.
+
+The SCSS-Net submodule is distributed under **GPL-3.0** by its authors. The JSON
+annotations generated from it in `data/annotations/` are derived from that dataset. They
+are not committed to this repository. Check the upstream license before you redistribute
+them.

@@ -38,7 +38,6 @@ dependencies = [
     "requests-file==3.0.1",
     "requests-toolbelt==1.0.0",
     "zeep==4.3.3",
-    "pydantic",
 ]
 
 [project.optional-dependencies]

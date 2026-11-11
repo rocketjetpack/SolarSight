@@ -22,4 +22,6 @@ data/annotations/
 .vscode/
 
 .env
-uv.lock
+
+# I tend to make throw-away test scripts, no reason to save them
+test.py
