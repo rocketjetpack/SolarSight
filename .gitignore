@@ -10,6 +10,7 @@ __pycache__/
 data/raw/
 data/processed/
 data/manifests/
+data/annotations/
 
 # Large scientific files
 *.fits
