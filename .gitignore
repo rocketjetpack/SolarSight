@@ -25,3 +25,37 @@ data/annotations/
 
 # I tend to make throw-away test scripts, no reason to save them
 test.py
+# Generated QC figures and other run outputs
+outputs/
+# Art renders, explicitly (also covered by outputs/ above)
+outputs/art/
+
+# Reference documents (third-party; not redistributed)
+docs/AIA02840_K_AIA-SDO_FITS_Keyword_Document.pdf
+
+# Training runs: keep each run's small text record in git (settings, per-epoch history,
+# final metrics, resume log); checkpoints (*.pt, 94-290 MB each), TensorBoard events and
+# console logs stay out (GitHub rejects files over 100 MB). Back checkpoints up elsewhere.
+runs/*
+!runs/*/
+runs/*/*
+!runs/*/config.yaml
+!runs/*/history.csv
+!runs/*/metrics*.json
+!runs/*/resumes.log
+
+# Interrupted atomic writes (checkpoints)
+*.partial
+
+# Third-party MAGFiLO download (CC BY-NC 4.0, 65 MB; scripts/fetch_magfilo.py re-fetches it
+# with checksums); keep the provenance record
+data/sources/magfilo/*
+!data/sources/magfilo/provenance.json
+
+# Tool caches and local logs
+.pytest_cache/
+.ruff_cache/
+logs/
+
+# Local Claude Code settings (machine-specific permissions); project skills are tracked
+.claude/settings.local.json

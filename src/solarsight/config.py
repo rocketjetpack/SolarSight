@@ -1,0 +1,212 @@
+"""Typed loading of the YAML files in configs/."""
+
+from pathlib import Path
+from typing import Literal, TypeVar
+
+import yaml
+from pydantic import BaseModel, ConfigDict, Field, model_validator
+
+from solarsight.preprocessing.splits import SplitConfig
+
+ModelT = TypeVar("ModelT", bound=BaseModel)
+
+
+class _Config(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+
+class PreprocessPaths(_Config):
+    annotations: Path
+    frame_store: Path
+    manifest: Path
+    rejected_reports: Path
+    degradation_table: Path
+    output_root: Path
+    splits_dir: Path
+    qc_dir: Path
+
+
+class QCConfig(_Config):
+    expected_size: int = 4096
+    center_tolerance_px: float = 50.0
+    radius_range: tuple[float, float] = (1550.0, 1650.0)
+    cdelt_range: tuple[float, float] = (0.598, 0.602)
+    expected_quality_bits: list[int] = [30]
+    # QUALITY bits that make a frame unavailable. Empty until the bits seen in the
+    # data are looked up (LMSAL SDOD0019) and the flagged frames reviewed.
+    exclude_quality_bits: list[int] = []
+    # Frames (frame-store relative paths) excluded by hand.
+    exclude_frames: list[str] = []
+    # Decisions from the frame review app (app/frame_review.py); rejected frames are excluded.
+    review_file: Path | None = None
+    # Flags that make a frame unavailable.
+    exclude_flags: list[str] = [
+        "header_size", "header_center", "header_radius", "sha256_mismatch", "missing_pixels",
+    ]
+    rolling_window_days: float = 27.0
+    outlier_z: float = 4.0
+    saturation_flag_fraction: float = 0.005
+    # A frame is flagged when its inversion ratio differs from the median of its
+    # (channel, level) group by more than this fraction.
+    inversion_tolerance: float = 0.10
+
+
+class LabelQCConfig(_Config):
+    contrast_max_radius: float = 0.95
+    coronal_hole_max_contrast: float = 0.9
+    active_region_min_contrast: float = 1.1
+    max_vertex_radius: float = 1.3
+    # Added to every vertex in the annotated frame's pixels (x, y) before registration.
+    # Leave at zero until the offset estimate in the QC report has been reviewed.
+    global_offset_px: tuple[float, float] = (0.0, 0.0)
+    offset_search_px: int = 16  # canonical pixels at cache resolution
+
+
+class IntensityConfig(_Config):
+    # Window where level-1.0 and level-1.5 frames are interleaved; used to fit the
+    # per-channel quantile map from level 1.0 onto level 1.5.
+    harmonization_start: str = "2012-04-01"
+    harmonization_end: str = "2012-09-01"
+    floor_percentile: float = 99.0
+    ceil_percentile: float = 1.0
+    # Clip limits are relaxed until at most this fraction of on-disk pixels is clipped.
+    max_clip_fraction: float = 0.01
+    # A channel is harmonised only if its level-1.0 and level-1.5 quantiles (5-95 %)
+    # differ by more than this many bytes.
+    harmonization_min_shift_bytes: float = 3.0
+    calibration_version: int = 10  # aiapy table version (degradation metadata only)
+
+
+class PreprocessConfig(_Config):
+    name: str = Field(min_length=1)
+    paths: PreprocessPaths
+    cache_size: int = Field(default=1024, gt=0)
+    wavelengths: list[int]
+    merge_window_seconds: float = 60.0
+    qc: QCConfig = QCConfig()
+    labels: LabelQCConfig = LabelQCConfig()
+    intensity: IntensityConfig = IntensityConfig()
+    splits: SplitConfig
+
+
+class AugmentationConfig(_Config):
+    flip_horizontal: float = 0.5
+    flip_vertical: float = 0.5
+    rotation_degrees: float = 10.0
+    radius_scale_jitter: float = 0.02
+    channel_offset: float = 0.1  # z-score units
+
+
+class DataConfig(_Config):
+    cache: Path
+    image_size: int = Field(default=512, gt=0)
+    features: list[str] = ["coronal_hole", "active_region"]
+    input_max_radius: float = 1.1
+    fill_value: float = 0.0
+    loss_max_radius: float = 1.0
+    geometry_channel: bool = True
+    availability_planes: bool = True
+    # Restrict the input to these channels (others are always treated as missing), e.g.
+    # [193] for an SCSS-Net-style single-channel baseline. None: all channels.
+    use_wavelengths: list[int] | None = None
+    channel_dropout: float = Field(default=0.3, ge=0, lt=1)
+    exclude_flagged_labels: bool = False
+    # Features labelled by several annotators (label_votes.json in the cache, e.g. MAGFiLO
+    # filaments): "mean" -> soft target = fraction of annotators marking the pixel;
+    # "majority" -> 1 where at least half do; "union" -> any annotator (labels.json).
+    # Features without votes always use labels.json.
+    annotator_votes: Literal["mean", "majority", "union"] = "mean"
+    # Features whose annotators were told to ignore the limb: loss and metrics are restricted
+    # to pixels within this heliographic longitude of the central meridian (degrees). MAGFiLO
+    # annotators ignored filaments "roughly beyond +-70 deg from the central meridian"
+    # (Ahmadzadeh et al. 2024, Sci. Data 11, 1031), so {filament: 70}.
+    label_max_cmd_deg: dict[str, float] = {}
+    augmentation: AugmentationConfig = AugmentationConfig()
+
+
+def load_config(path: str | Path, model: type[ModelT]) -> ModelT:
+    with open(path, encoding="utf-8") as file:
+        return model.model_validate(yaml.safe_load(file))
+
+
+class TrainConfig(_Config):
+    seed: int = 42
+    # Upper bound only: training normally ends through the plateau rule below.
+    max_epochs: int = Field(default=400, gt=0)
+    batch_size: int = Field(default=16, gt=0)
+    # Gradients from this many batches are averaged before each optimizer step, so the
+    # effective batch is batch_size x grad_accum_steps (BatchNorm still sees batch_size).
+    grad_accum_steps: int = Field(default=1, gt=0)
+    # Clip the global gradient norm to this before each optimizer step (None: no clipping).
+    # Guards against loss spikes from a few large-gradient batches (Pascanu et al. 2013).
+    grad_clip_norm: float | None = Field(default=None, gt=0)
+    learning_rate: float = Field(default=1e-3, gt=0)
+    weight_decay: float = Field(default=1e-4, ge=0)
+    warmup_epochs: int = Field(default=3, ge=0)
+    num_workers: int = Field(default=4, ge=0)
+    # Batches each data worker prepares ahead (PyTorch default 2). Every prefetched batch sits
+    # in shared memory: at 1024 px a batch of 16 is ~1.1 GB, so 8 workers x 2 = ~18 GB of RAM.
+    prefetch_factor: int = Field(default=2, gt=0)
+    mixed_precision: bool = True
+    # torch.compile the training forward pass (GPU only). Validation, image logging and
+    # checkpoints use the uncompiled module, which shares the same weights.
+    compile_model: bool = True
+    # The validation mean IoU is smoothed with a rolling mean over this many epochs
+    # before the learning-rate and stopping rules look at it.
+    smooth_epochs: int = Field(default=5, gt=0)
+    # Learning rate x lr_factor when the smoothed score hasn't improved for lr_patience epochs.
+    lr_patience: int = Field(default=12, gt=0)
+    lr_factor: float = Field(default=0.5, gt=0, lt=1)
+    min_lr: float = Field(default=1e-6, ge=0)
+    # Stop when the best smoothed score of the last stop_window epochs is not at least
+    # stop_min_delta better than the best before that window.
+    stop_window: int = Field(default=30, gt=0)
+    stop_min_delta: float = Field(default=0.002, ge=0)
+    # Where run directories are created (runs/<name>/).
+    runs_dir: Path = Path("runs")
+    # Log prediction overlays for fixed validation samples every N epochs.
+    image_every: int = Field(default=5, gt=0)
+    image_samples: int = Field(default=6, gt=0)
+    # Thresholds evaluated on the probability maps; the best per feature on
+    # validation is also reported on test, next to 0.5.
+    thresholds: list[float] = [0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+    # Boundary-tolerant metrics: a predicted pixel within this many pixels (at the training
+    # image size) of a labelled one counts as correct, and vice versa. None: not computed.
+    relaxed_tolerance_px: int | None = Field(default=None, ge=1)
+    # Validation score for checkpoint selection, the plateau rules and threshold choice:
+    # mean over features of the per-image IoU, or of the per-image tolerant F1 (needs
+    # relaxed_tolerance_px).
+    selection_metric: Literal["iou", "relaxed_f1"] = "iou"
+
+    @model_validator(mode="after")
+    def relaxed_needs_tolerance(self):
+        if self.selection_metric == "relaxed_f1" and self.relaxed_tolerance_px is None:
+            raise ValueError("selection_metric relaxed_f1 needs relaxed_tolerance_px")
+        return self
+    # Channel subsets for the test-time ablation (others are treated as missing).
+    ablation_subsets: dict[str, list[int]] = {
+        "all": [94, 131, 171, 193, 211, 304, 335],
+        "193_only": [193],
+        "171_only": [171],
+        "211_only": [211],
+        "171_193_211": [171, 193, 211],
+        "without_94_335": [131, 171, 193, 211, 304],
+    }
+
+
+class FilamentCacheConfig(_Config):
+    """A cache of MAGFiLO filament labels on AIA frames, in the training-cache layout
+    (preprocessing.filament_cache)."""
+
+    name: str = Field(min_length=1)
+    annotations: Path  # FilamentObservation JSONs (scripts/convert_magfilo.py)
+    label_manifest: Path  # LabelFrameRecord manifest (scripts/fetch_magfilo_aia.py)
+    train_cache: Path  # normalisation constants are copied from here, never refitted
+    preprocess_config: Path  # QC rules, frame store and wavelengths (configs/preprocess.yaml)
+    output_root: Path
+    splits_dir: Path
+    splits: SplitConfig
+    # Frames where every annotator drew nothing: "negative" -> labelled with no filaments
+    # (an empty target); "exclude" -> no usable label. Near solar minimum these are mostly
+    # genuinely quiet disks, often with all three annotators agreeing on nothing.
+    empty_frames: Literal["negative", "exclude"] = "negative"

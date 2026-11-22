@@ -1,0 +1,32 @@
+The Narrows
+
+Mode: documentary
+
+On 28 May 2015 at 23:59 UT, a neural network trained to outline coronal holes and active regions looked at the Sun. This film shows everything it computed, and nothing else: 18,743,296 numbers across twelve stages, each drawn as one pixel. Seven ultraviolet images, a map of the disk's curvature and seven flags saying which images arrived go in. Stage by stage the picture shrinks as the network trades detail for depth, until the whole Sun is held in 131,072 numbers: a 16 by 16 grid, read 512 ways. Then it grows back, taking up the detail it set aside on the way down, into near-identical stencils and two final maps. Along the way a long dark lane brightens: the network marks it as a coronal hole. No annotator did. The film does not say who is right.
+
+Data:
+  - {"sample_id": "2015_05_28__23_59_54_84", "run": "runs/unet_7ch_scratch", "epoch": 99, "forward": "float32"}
+
+What was done to the data:
+  - [selection] day: sample_id=2015_05_28__23_59_54_84 (contested dark lane; unlabelled detection (TrainingStatus 4.3))
+  - [transform] stage input: stage=input, shape=[15, 512, 512], grid=[4, 4], order=native, tone={'step': 'percentile_clip', 'low_value': -2.0036540031433105, 'high_value': 2.7908549308776855, 'low_percentile': 0.5, 'high_percentile': 99.5, 'masked': False}, footprint_px=[2051, 2051]
+  - [transform] stage stem: stage=stem, shape=[64, 256, 256], grid=[8, 8], order=spectral (on-disk correlation), tone={'step': 'asinh_stretch', 'softening': 0.05, 'low_value': 0.0, 'high_value': 3.5668369255065926, 'low_percentile': 0, 'high_percentile': 99.7}, footprint_px=[2055, 2055]
+  - [transform] stage layer1: stage=layer1, shape=[64, 128, 128], grid=[8, 8], order=spectral (on-disk correlation), tone={'step': 'asinh_stretch', 'softening': 0.05, 'low_value': 0.0, 'high_value': 10.26038439273842, 'low_percentile': 0, 'high_percentile': 99.7}, footprint_px=[1031, 1031]
+  - [transform] stage layer2: stage=layer2, shape=[128, 64, 64], grid=[11, 12], order=spectral (on-disk correlation), tone={'step': 'asinh_stretch', 'softening': 0.05, 'low_value': 0.0, 'high_value': 14.542225898742783, 'low_percentile': 0, 'high_percentile': 99.7}, footprint_px=[714, 779]
+  - [transform] stage layer3: stage=layer3, shape=[256, 32, 32], grid=[16, 16], order=spectral (on-disk correlation), tone={'step': 'asinh_stretch', 'softening': 0.05, 'low_value': 0.0, 'high_value': 18.298006732940664, 'low_percentile': 0, 'high_percentile': 99.7}, footprint_px=[527, 527]
+  - [transform] stage layer4: stage=layer4, shape=[512, 16, 16], grid=[23, 23], order=spectral (on-disk correlation), tone={'step': 'asinh_stretch', 'softening': 0.05, 'low_value': 0.0, 'high_value': 7.0589195890426595, 'low_percentile': 0, 'high_percentile': 99.7}, footprint_px=[390, 390]
+  - [transform] stage decoder1: stage=decoder1, shape=[256, 32, 32], grid=[16, 16], order=spectral (on-disk correlation), tone={'step': 'asinh_stretch', 'softening': 0.05, 'low_value': 0.0, 'high_value': 3.181526933431625, 'low_percentile': 0, 'high_percentile': 99.7}, footprint_px=[527, 527]
+  - [transform] stage decoder2: stage=decoder2, shape=[128, 64, 64], grid=[11, 12], order=spectral (on-disk correlation), tone={'step': 'asinh_stretch', 'softening': 0.05, 'low_value': 0.0, 'high_value': 3.888513146877293, 'low_percentile': 0, 'high_percentile': 99.7}, footprint_px=[714, 779]
+  - [transform] stage decoder3: stage=decoder3, shape=[64, 128, 128], grid=[8, 8], order=spectral (on-disk correlation), tone={'step': 'asinh_stretch', 'softening': 0.05, 'low_value': 0.0, 'high_value': 4.978549551963813, 'low_percentile': 0, 'high_percentile': 99.7}, footprint_px=[1031, 1031]
+  - [transform] stage decoder4: stage=decoder4, shape=[32, 256, 256], grid=[6, 6], order=spectral (on-disk correlation), tone={'step': 'asinh_stretch', 'softening': 0.05, 'low_value': 0.0, 'high_value': 4.002315521240234, 'low_percentile': 0, 'high_percentile': 99.7}, footprint_px=[1541, 1541]
+  - [transform] stage decoder5: stage=decoder5, shape=[16, 512, 512], grid=[4, 4], order=spectral (on-disk correlation), tone={'step': 'asinh_stretch', 'softening': 0.05, 'low_value': 0.0, 'high_value': 4.898500280380251, 'low_percentile': 0, 'high_percentile': 99.7}, footprint_px=[2051, 2051]
+  - [transform] stage logits: stage=logits, shape=[2, 512, 512], grid=[1, 2], order=native, tone={'step': 'percentile_clip', 'low_value': -16.807824840545653, 'high_value': 8.142428135871894, 'low_percentile': 0.5, 'high_percentile': 99.5, 'masked': False}, footprint_px=[512, 1025]
+  - [transform] gutters: gap_px=1, value=0.08 (1 px gutters between maps; layout, not data)
+  - [transform] transitions: frames=18 (outgoing mosaic resampled (area shrinking, nearest growing) to the next footprint, then a cut to the next stage at 1:1)
+
+Credits:
+  - SDO/AIA data courtesy of NASA/SDO and the AIA science team.
+  - Images retrieved through the Helioviewer.org API.
+  - Feature labels: SCSS-Net (Mackovjak et al. 2021, MNRAS 508, 3111), GPL-3.0.
+
+Run: 20261121-184404-film  git 16761f45d1aa35ff6105a8d75abeb7c9d6c72e84 (dirty)

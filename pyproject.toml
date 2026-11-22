@@ -41,6 +41,9 @@ dependencies = [
     "requests>=2.32",
     "urllib3>=2.0",
     "pillow>=10.0",
+    "aiapy>=0.10.2",
+    "graphviz>=0.20",
+    "tifffile>=2024.1",
 ]
 
 [project.optional-dependencies]
@@ -52,6 +55,10 @@ dev = [
     "ruff>=0.3",
     "mypy>=1.8",
     "pre-commit>=3.6",
+]
+art = [
+    "imageio-ffmpeg>=0.5",
+    "shapely>=2.0",
 ]
 
 [tool.hatch.build.targets.wheel]

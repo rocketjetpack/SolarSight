@@ -1,0 +1,42 @@
+# Training settings for a filament model (solarsight.config.TrainConfig), used by
+# scripts/train.py with configs/data_filament.yaml. Same as configs/train.yaml except that
+# runs are selected on boundary-tolerant F1: annotators' filament outlines differ by a pixel
+# or two (pairwise IoU ~0.5, tolerant F1 ~0.8 at 512 px), which raw IoU punishes.
+
+seed: 42
+max_epochs: 400               # ceiling only; runs normally end through the plateau rule
+batch_size: 16
+learning_rate: 0.001
+weight_decay: 0.0001
+warmup_epochs: 3              # linear warm-up, then reduce-on-plateau
+num_workers: 8
+mixed_precision: true         # bfloat16 autocast on GPU
+compile_model: true           # torch.compile the training forward pass (GPU only)
+
+# Validation mean IoU is noisy epoch to epoch (+-0.02-0.03), so both rules below use
+# its rolling mean over smooth_epochs.
+smooth_epochs: 5
+lr_patience: 12               # halve the learning rate after 12 epochs without improvement
+lr_factor: 0.5
+min_lr: 0.000001
+stop_window: 30               # stop when the last 30 epochs' best (smoothed) score is not
+stop_min_delta: 0.002         # at least 0.002 above the best before them
+
+runs_dir: runs                # runs/<name>/: TensorBoard events, checkpoints, metrics.json
+image_every: 5                # log prediction overlays every N epochs
+image_samples: 6
+
+thresholds: [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]   # 0.05: the first run chose 0.1, the grid edge
+
+relaxed_tolerance_px: 1        # at 512 px (2 px at 1024, ~3.5 Mm)
+selection_metric: relaxed_f1
+
+# Test-time channel ablation: other channels are treated as missing.
+# Names are quoted: YAML would read 171_193_211 as the number 171193211.
+ablation_subsets:
+  "all": [94, 131, 171, 193, 211, 304, 335]
+  "193_only": [193]
+  "171_only": [171]
+  "211_only": [211]
+  "171_193_211": [171, 193, 211]
+  "without_94_335": [131, 171, 193, 211, 304]

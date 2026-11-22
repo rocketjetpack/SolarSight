@@ -1,0 +1,443 @@
+{
+  "schema_version": "1.0",
+  "frames": {
+    "aia/94/2012/04/2012_04_09__23_59_38_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:53:06.621081Z"
+    },
+    "aia/94/2012/04/2012_04_11__00_00_02_13__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:53:24.530359Z"
+    },
+    "aia/94/2012/04/2012_04_12__00_00_02_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:53:28.858885Z"
+    },
+    "aia/94/2012/07/2012_07_05__00_00_14_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:54:00.281574Z"
+    },
+    "aia/131/2012/07/2012_07_30__23_59_47_61__SDO_AIA_AIA_131.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:54:10.665401Z"
+    },
+    "aia/94/2012/07/2012_07_30__23_59_50_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:54:14.809481Z"
+    },
+    "aia/94/2012/09/2012_09_10__23_59_37_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:54:21.109564Z"
+    },
+    "aia/94/2013/05/2013_05_15__00_00_01_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:54:34.476706Z"
+    },
+    "aia/193/2013/05/2013_05_15__00_00_06_84__SDO_AIA_AIA_193.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:54:47.663136Z"
+    },
+    "aia/131/2013/05/2013_05_16__23_59_44_62__SDO_AIA_AIA_131.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:54:58.897311Z"
+    },
+    "aia/94/2013/05/2013_05_16__23_59_49_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:55:04.257732Z"
+    },
+    "aia/193/2013/05/2013_05_16__23_59_54_84__SDO_AIA_AIA_193.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:55:15.843228Z"
+    },
+    "aia/94/2013/05/2013_05_17__23_59_49_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:55:26.210017Z"
+    },
+    "aia/193/2013/05/2013_05_18__00_00_06_84__SDO_AIA_AIA_193.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:55:34.298516Z"
+    },
+    "aia/131/2013/05/2013_05_18__00_00_20_62__SDO_AIA_AIA_131.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:55:40.227596Z"
+    },
+    "aia/193/2013/05/2013_05_19__00_00_06_84__SDO_AIA_AIA_193.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:55:53.995802Z"
+    },
+    "aia/94/2013/07/2013_07_03__00_00_01_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "reject",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:56:04.918315Z"
+    },
+    "aia/171/2013/09/2013_09_24__00_00_23_34__SDO_AIA_AIA_171.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:56:14.884904Z"
+    },
+    "aia/94/2013/10/2013_10_15__23_59_49_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:56:21.653923Z"
+    },
+    "aia/94/2013/10/2013_10_23__23_59_37_13__SDO_AIA_AIA_94.jp2": {
+      "decision": "reject",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:56:25.259843Z"
+    },
+    "aia/304/2013/10/2013_10_24__00_00_10_13__SDO_AIA_AIA_304.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:56:36.757318Z"
+    },
+    "aia/211/2013/11/2013_11_18__23_59_47_62__SDO_AIA_AIA_211.jp2": {
+      "decision": "reject",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:56:53.511921Z"
+    },
+    "aia/94/2013/11/2013_11_18__23_59_49_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:56:57.783685Z"
+    },
+    "aia/335/2013/11/2013_11_18__23_59_50_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:57:03.538614Z"
+    },
+    "aia/193/2013/11/2013_11_18__23_59_54_84__SDO_AIA_AIA_193.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:57:08.087689Z"
+    },
+    "aia/211/2013/12/2013_12_11__23_59_35_62__SDO_AIA_AIA_211.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:57:22.216843Z"
+    },
+    "aia/94/2013/12/2013_12_11__23_59_37_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:57:24.715859Z"
+    },
+    "aia/335/2013/12/2013_12_11__23_59_38_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:57:27.858097Z"
+    },
+    "aia/193/2013/12/2013_12_11__23_59_42_84__SDO_AIA_AIA_193.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:57:35.110431Z"
+    },
+    "aia/131/2013/12/2013_12_11__23_59_44_62__SDO_AIA_AIA_131.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:57:44.265442Z"
+    },
+    "aia/171/2013/12/2013_12_11__23_59_47_34__SDO_AIA_AIA_171.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:57:46.361744Z"
+    },
+    "aia/131/2013/12/2013_12_16__23_59_44_62__SDO_AIA_AIA_131.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:57:51.773026Z"
+    },
+    "aia/335/2013/12/2013_12_16__23_59_50_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:57:55.633525Z"
+    },
+    "aia/304/2013/12/2013_12_17__00_00_07_13__SDO_AIA_AIA_304.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:58:00.472991Z"
+    },
+    "aia/211/2013/12/2013_12_17__00_00_11_63__SDO_AIA_AIA_211.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:58:07.465780Z"
+    },
+    "aia/131/2014/01/2014_01_09__23_59_56_62__SDO_AIA_AIA_131.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:58:15.379584Z"
+    },
+    "aia/94/2014/01/2014_01_10__00_00_01_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:58:18.515966Z"
+    },
+    "aia/193/2014/01/2014_01_10__00_00_06_84__SDO_AIA_AIA_193.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:58:23.227837Z"
+    },
+    "aia/335/2014/01/2014_01_10__00_00_26_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:58:26.742743Z"
+    },
+    "aia/335/2014/05/2014_05_16__23_59_50_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:58:31.169947Z"
+    },
+    "aia/131/2014/06/2014_06_15__23_59_44_62__SDO_AIA_AIA_131.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:58:37.200040Z"
+    },
+    "aia/94/2014/06/2014_06_15__23_59_49_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:58:40.917961Z"
+    },
+    "aia/335/2014/07/2014_07_03__23_59_38_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:58:44.110990Z"
+    },
+    "aia/171/2014/07/2014_07_03__23_59_47_34__SDO_AIA_AIA_171.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:58:56.374625Z"
+    },
+    "aia/171/2014/07/2014_07_04__23_59_59_34__SDO_AIA_AIA_171.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:59:02.711709Z"
+    },
+    "aia/335/2014/07/2014_07_05__00_00_02_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:59:10.378911Z"
+    },
+    "aia/304/2014/08/2014_08_01__23_59_43_12__SDO_AIA_AIA_304.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:59:16.237919Z"
+    },
+    "aia/94/2014/11/2014_11_05__19_40_37_13__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:59:20.572477Z"
+    },
+    "aia/131/2014/11/2014_11_05__19_40_44_62__SDO_AIA_AIA_131.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:59:24.061956Z"
+    },
+    "aia/335/2014/12/2014_12_19__23_59_50_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:59:29.885439Z"
+    },
+    "aia/94/2015/01/2015_01_28__00_00_25_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:59:34.413645Z"
+    },
+    "aia/94/2015/02/2015_02_09__23_59_37_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier;saturation",
+      "reviewed_at": "2026-11-16T17:59:38.203823Z"
+    },
+    "aia/131/2015/02/2015_02_09__23_59_44_62__SDO_AIA_AIA_131.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:59:41.127026Z"
+    },
+    "aia/131/2015/02/2015_02_19__23_59_56_62__SDO_AIA_AIA_131.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T17:59:45.047989Z"
+    },
+    "aia/94/2015/03/2015_03_07__23_59_49_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "reject",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:59:49.707435Z"
+    },
+    "aia/94/2015/03/2015_03_11__00_00_13_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "reject",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:59:52.143299Z"
+    },
+    "aia/94/2015/06/2015_06_12__23_59_37_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T17:59:55.534554Z"
+    },
+    "aia/94/2015/08/2015_08_22__23_59_48_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "reject",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T18:00:01.274180Z"
+    },
+    "aia/94/2015/08/2015_08_26__00_00_24_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T18:00:07.646226Z"
+    },
+    "aia/94/2015/08/2015_08_29__00_00_24_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T18:00:11.695226Z"
+    },
+    "aia/335/2015/10/2015_10_07__00_00_13_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "reject",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T18:00:15.598878Z"
+    },
+    "aia/335/2015/10/2015_10_08__00_00_13_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T18:00:19.915704Z"
+    },
+    "aia/335/2015/10/2015_10_09__00_00_01_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T18:00:22.773315Z"
+    },
+    "aia/335/2015/10/2015_10_10__00_00_13_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T18:00:27.653690Z"
+    },
+    "aia/94/2015/11/2015_11_02__00_00_24_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T18:00:30.949031Z"
+    },
+    "aia/335/2015/11/2015_11_17__00_00_01_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T18:00:36.161974Z"
+    },
+    "aia/335/2015/11/2015_11_19__23_59_49_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T18:00:39.040276Z"
+    },
+    "aia/131/2015/12/2015_12_30__00_00_07_62__SDO_AIA_AIA_131.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T18:00:41.576096Z"
+    },
+    "aia/193/2015/12/2015_12_30__23_59_41_84__SDO_AIA_AIA_193.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T18:00:44.375343Z"
+    },
+    "aia/211/2015/12/2015_12_30__23_59_58_63__SDO_AIA_AIA_211.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T18:00:47.819316Z"
+    },
+    "aia/131/2015/12/2015_12_31__00_00_07_62__SDO_AIA_AIA_131.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T18:00:50.542565Z"
+    },
+    "aia/335/2015/12/2015_12_31__00_00_13_62__SDO_AIA_AIA_335.jp2": {
+      "decision": "reject",
+      "note": "",
+      "flags": "brightness_outlier",
+      "reviewed_at": "2026-11-16T18:00:53.811971Z"
+    },
+    "aia/94/2012/02/2012_02_08__00_00_14_12__SDO_AIA_AIA_94.jp2": {
+      "decision": "accept",
+      "note": "",
+      "flags": "inversion_outlier",
+      "reviewed_at": "2026-11-16T18:01:00.101870Z"
+    }
+  }
+}

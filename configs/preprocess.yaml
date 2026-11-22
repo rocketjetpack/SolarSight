@@ -1,0 +1,80 @@
+# Preprocessing of SCSS-Net labels + Helioviewer AIA frames into a training cache.
+# Read by scripts/preprocess_scss_net.py (solarsight.config.PreprocessConfig).
+
+name: scss_net_v2
+
+paths:
+  annotations: data/annotations
+  frame_store: data/raw/helioviewer
+  manifest: data/manifests/scss_net_helioviewer.jsonl
+  # Ingest rejections (no polygons / degenerate polygon). Listed in the report only;
+  # these annotations are never used for training or evaluation.
+  rejected_reports: data/annotations/reports
+  # aiapy degradation table, pinned (fetched once from SSW via aiapy 0.12.1).
+  degradation_table: data/calibration/aiapy.aia_V10_20201119_190000_response_table.txt
+  output_root: data/processed
+  splits_dir: data/splits
+  qc_dir: outputs/qc
+
+# Cached resolution: canonical grid, disk centred, north up, R_sun = 400 px at 1024.
+cache_size: 1024
+wavelengths: [94, 131, 171, 193, 211, 304, 335]
+
+# CH and AR annotations closer than this become one sample with both labels.
+merge_window_seconds: 60
+
+qc:
+  center_tolerance_px: 50
+  radius_range: [1550, 1650]
+  cdelt_range: [0.598, 0.602]
+  # Not flagged: 30 (quicklook; every frame) and 2 (ancillary science data missing,
+  # routine for quicklook data and no effect on the image).
+  expected_quality_bits: [2, 30]
+  # Level-1 QUALITY bits (AIA02840 Rev. K, Appendix 3; docs/). Not excluded: 1-4
+  # (ancillary, orbit and pointing records missing) and 30 (quicklook).
+  # Excluded: flatfield missing, missing pixels, spacecraft not in science mode / eclipse /
+  # no sun / safe mode, dark, ISS loop open, calibration image, focus out of range,
+  # onboard image-quality flag, image not available.
+  exclude_quality_bits: [0, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 20, 21, 31]
+  exclude_frames: []              # frame-store relative paths, excluded by hand
+  # Accept/reject decisions from app/frame_review.py; apply with --apply-review.
+  review_file: data/qc_review/scss_net_frame_review.json
+  # Flags that make a frame unavailable (missing_pixels: header MISSVALS > 0).
+  exclude_flags: [header_size, header_center, header_radius, sha256_mismatch, missing_pixels]
+  rolling_window_days: 27
+  outlier_z: 4.0
+  saturation_flag_fraction: 0.005
+  inversion_tolerance: 0.10       # vs the median ratio of the frame's (channel, level)
+
+labels:
+  contrast_max_radius: 0.95
+  coronal_hole_max_contrast: 0.9   # CH should be darker than the disk on 193
+  active_region_min_contrast: 1.1  # AR should be brighter than the disk on 171
+  max_vertex_radius: 1.3
+  # Global label offset (x, y) in annotated-frame pixels (4096), added to every vertex.
+  # SCSS-Net polygons sit ~10 px west and ~5 px north of their features (estimated
+  # from all 1,053 labels in scss_net_v2: dx -10.1 [-10.9, -9.2], dy +5.1 [+4.3, +5.8],
+  # same for CH and AR). After correction, report.json's label_offset is the residual.
+  global_offset_px: [-10, 5]
+  offset_search_px: 16             # +-16 px at 1024 = +-64 px at 4096
+
+# Relative per-image normalisation: log10(DN/s / on-disk median), clipped, z-scored.
+intensity:
+  # Level-1.0 and level-1.5 Helioviewer files are interleaved in this window; it is
+  # used to quantile-map level-1.0 bytes onto level 1.5 per channel.
+  harmonization_start: "2012-04-01"
+  harmonization_end: "2012-09-01"
+  floor_percentile: 99             # consistent dark clip limit across frames ...
+  ceil_percentile: 1               # ... and bright clip limit
+  max_clip_fraction: 0.01          # ... relaxed so at most 1% of on-disk pixels are clipped
+  harmonization_min_shift_bytes: 3 # harmonise a channel only if its levels differ by more
+  calibration_version: 10          # aiapy table; degradation factors kept as metadata only
+
+# Two-month validation and test blocks per year, rotated across seasons.
+splits:
+  buffer_days: 7
+  years:
+    2012: {validation: [5, 6], test: [11, 12]}
+    2013: {validation: [3, 4], test: [9, 10]}
+    2014: {validation: [1, 2], test: [7, 8]}
+    2015: {validation: [11, 12], test: [5, 6]}

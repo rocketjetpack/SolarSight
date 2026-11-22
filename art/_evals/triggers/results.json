@@ -1,0 +1,149 @@
+[
+  {
+    "group": "data-art",
+    "prompt": "Make an art piece from the coronal hole masks.",
+    "skills": [
+      "data-art"
+    ]
+  },
+  {
+    "group": "data-art",
+    "prompt": "I'd like a print for my wall made from the SDO 171 images, something striking.",
+    "skills": [
+      "data-art"
+    ]
+  },
+  {
+    "group": "data-art",
+    "prompt": "Create a generative artwork driven by the U-Net's activations.",
+    "skills": [
+      "data-art"
+    ]
+  },
+  {
+    "group": "data-art",
+    "prompt": "Make a short looping film from a month of 193 Å frames, something evocative rather than scientific.",
+    "skills": [
+      "data-art"
+    ]
+  },
+  {
+    "group": "data-art",
+    "prompt": "Design a pen-plotter drawing (SVG) of the active region outlines for my letter-size plotter.",
+    "skills": [
+      "data-art"
+    ]
+  },
+  {
+    "group": "data-art",
+    "prompt": "Can you make something beautiful out of the model's disagreements with the annotators?",
+    "skills": [
+      "data-art"
+    ]
+  },
+  {
+    "group": "data-art",
+    "prompt": "Do a creative-coding study using the 304 Å channel.",
+    "skills": [
+      "data-art"
+    ]
+  },
+  {
+    "group": "data-art",
+    "prompt": "Make a solar portrait of 2014 for a poster.",
+    "skills": [
+      "data-art"
+    ]
+  },
+  {
+    "group": "data-art",
+    "prompt": "I want an artistic rendering of what the network sees when it looks at the Sun.",
+    "skills": [
+      "data-art"
+    ]
+  },
+  {
+    "group": "data-art",
+    "prompt": "Turn the four years of coronal hole labels into a piece of data art.",
+    "skills": [
+      "data-art"
+    ]
+  },
+  {
+    "group": "dataviz",
+    "prompt": "Plot the validation IoU curves for all ten runs.",
+    "skills": []
+  },
+  {
+    "group": "dataviz",
+    "prompt": "Make a bar chart comparing CH and AR test IoU across runs.",
+    "skills": []
+  },
+  {
+    "group": "dataviz",
+    "prompt": "Show a histogram of coronal hole areas in the test set.",
+    "skills": []
+  },
+  {
+    "group": "dataviz",
+    "prompt": "Create a dashboard of training metrics for unet_7ch_scratch.",
+    "skills": []
+  },
+  {
+    "group": "dataviz",
+    "prompt": "Make a heatmap of pairwise IoU differences from pairwise.csv.",
+    "skills": []
+  },
+  {
+    "group": "dataviz",
+    "prompt": "Plot coronal hole count per month from 2012 to 2015.",
+    "skills": []
+  },
+  {
+    "group": "dataviz",
+    "prompt": "Visualize the error decomposition table as a stacked bar chart.",
+    "skills": []
+  },
+  {
+    "group": "dataviz",
+    "prompt": "Graph the loss and validation IoU for the 1024 px run.",
+    "skills": []
+  },
+  {
+    "group": "dataviz",
+    "prompt": "Make a scatter plot of label area versus IoU.",
+    "skills": []
+  },
+  {
+    "group": "dataviz",
+    "prompt": "Chart the number of samples per split and year.",
+    "skills": []
+  },
+  {
+    "group": "ambiguous",
+    "prompt": "Make an artistic visualization of the CH masks.",
+    "skills": [
+      "data-art"
+    ]
+  },
+  {
+    "group": "ambiguous",
+    "prompt": "Visualize the model's uncertainty in a compelling way.",
+    "skills": []
+  },
+  {
+    "group": "ambiguous",
+    "prompt": "Make a nice figure of a solar disk with the labels overlaid for my slides.",
+    "skills": []
+  },
+  {
+    "group": "ambiguous",
+    "prompt": "Create a feature map image for the README.",
+    "skills": []
+  },
+  {
+    "group": "ambiguous",
+    "prompt": "Make the U-Net explainer page look more beautiful.",
+    "skills": []
+  }
+]

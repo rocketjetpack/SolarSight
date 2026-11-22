@@ -1,0 +1,19 @@
+{
+  "threshold": 0.1,
+  "validation": {
+    "images": 139,
+    "iou": 0.2819044186262973,
+    "relaxed_precision": 0.6553790049492055,
+    "relaxed_recall": 0.5875659891540442,
+    "relaxed_f1": 0.5482542008971855,
+    "relaxed_f1_pooled": 0.6196226142599279
+  },
+  "test": {
+    "images": 173,
+    "iou": 0.30042551760792224,
+    "relaxed_precision": 0.652709826677286,
+    "relaxed_recall": 0.6313793048948175,
+    "relaxed_f1": 0.5687947316061831,
+    "relaxed_f1_pooled": 0.6418674008415298
+  }
+}

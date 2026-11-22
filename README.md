@@ -26,7 +26,7 @@ SolarSight has two goals:
 - [The SolarAnnotation schema](#the-solarannotation-schema)
 - [Usage](#usage)
 - [Configuration](#configuration)
-- [Modeling approach (planned)](#modeling-approach-planned)
+- [Modeling approach](#modeling-approach)
 - [Development](#development)
 - [Roadmap](#roadmap)
 - [Acknowledgements and data credits](#acknowledgements-and-data-credits)
@@ -46,14 +46,16 @@ SolarSight has two goals:
 | U-Net model builder | `src/solarsight/models/unet.py` | Stub (hard-coded parameters) |
 | BCE + Dice loss | `src/solarsight/training/losses.py` | Stub |
 | Inference helper | `src/solarsight/inference/predict.py` | Stub |
-| AIA image retrieval and mask rasterization | — | Not started |
-| Dataset, dataloader and training loop | `src/solarsight/training/` | Not started |
+| AIA image retrieval (Helioviewer) | `src/solarsight/data/scss_net_images.py`, `scripts/fetch_scss_net_images.py` | Implemented |
+| Preprocessing: registration, calibration, labels, QC, splits | `src/solarsight/preprocessing/`, `scripts/preprocess_scss_net.py` | Implemented |
+| Dataset / dataloader | `src/solarsight/data/dataset.py` | Implemented |
+| Training loop | `src/solarsight/training/` | Not started |
 | Evaluation and analysis | `src/solarsight/analysis/` | Not started |
 | Visualization and atlas | `src/solarsight/visualization/`, `outputs/atlas/` | Not started |
 | Streamlit app | `app/streamlit_app.py` | Placeholder page |
 
-The YAML files in `configs/` describe the intended training setup, but **no code reads
-them yet**.
+`configs/preprocess.yaml` and `configs/data.yaml` are loaded by `solarsight.config`;
+`configs/model_unet.yaml` and `configs/train.yaml` are not read by any code yet.
 
 ---
 
@@ -74,10 +76,11 @@ solarsight/
 │   │   ├── ar/                 #   Active regions (AIA 171 Å)
 │   │   ├── ch/                 #   Coronal holes (AIA 193 Å)
 │   │   └── reports/            #   Rejected-record reports from ingest
-│   ├── raw/aia/                # Future: downloaded AIA imagery
-│   ├── processed/              # Future: preprocessed images and masks
-│   ├── manifests/              # Future: image and annotation pairing manifests
-│   └── splits/                 # Future: train/validation/test splits
+│   ├── raw/helioviewer/aia/    # Generated: Helioviewer JP2 frames + JSON sidecars
+│   ├── manifests/              # Generated: annotation-to-frame manifest (JSON Lines)
+│   ├── calibration/            # Pinned aiapy degradation table (committed)
+│   ├── processed/scss_net_v2/  # Generated: preprocessed training cache
+│   └── splits/                 # Generated: train/validation/test sample ids
 ├── notebooks/
 │   └── explore_scss_net.ipynb  # SCSS-Net exploration and overlay validation
 ├── notes/
@@ -321,30 +324,44 @@ uv run streamlit run app/streamlit_app.py
 
 ## Configuration
 
-These files describe the planned pipeline. No code reads them yet.
-
 | File | Key settings |
 |---|---|
-| `configs/data.yaml` | 512 px input, 1 channel, target 193 Å `coronal_hole`; 1st–99th percentile normalization; 70/15/15 **temporal** split |
-| `configs/model_unet.yaml` | U-Net, ResNet-34 encoder with ImageNet weights, 1 input channel, 1 output class, raw logits |
+| `configs/preprocess.yaml` | 1024 px cache, 7 EUV channels, QC thresholds, aiapy table, month-block splits with a 7-day buffer |
+| `configs/data.yaml` | 512 px training input, 15 channels (7 EUV + geometry + 7 availability planes), CH + AR outputs with masked loss, channel dropout, augmentation |
+| `configs/model_unet.yaml` | U-Net, ResNet-34 encoder, 15 input channels, 2 output classes, raw logits (`models.unet.build_model_from_config`) |
 | `configs/train.yaml` | seed 42, 75 epochs, batch 16, LR 1e-3, weight decay 1e-4, mixed precision, early-stopping patience 10 |
 
 ---
 
-## Modeling approach (planned)
+## Modeling approach
 
-1. **Image retrieval.** For each annotation, fetch the AIA image at the matching timestamp
-   and wavelength (Helioviewer for previews; JSOC/`drms` or `sunpy` for science-grade
-   FITS).
-2. **Mask rasterization.** Rasterize polygons at 4096 × 4096, downsample to the training
-   resolution, and mask out pixels beyond `solar_radius_pixels` from disk center. This
-   follows the original SCSS-Net workflow.
-3. **Preprocessing.** Apply percentile clipping and normalization, then resize to 512 × 512.
-4. **Splits.** Split by time, not at random. Consecutive observations are strongly
-   correlated, so a random split would leak information into the validation and test sets.
-5. **Model.** Use a binary U-Net (`segmentation-models-pytorch`, ResNet-34 encoder),
-   trained with a combined BCE + soft-Dice loss.
-6. **Evaluation and visualization.** Compute IoU and Dice against the held-out
+1. **Image retrieval (done).** For each annotation, Helioviewer JP2 frames for all 7 AIA
+   EUV channels at the annotation time (`scripts/fetch_scss_net_images.py`).
+2. **Preprocessing (done, `scripts/preprocess_scss_net.py`).**
+   - Register every frame from its own header (some 2012 frames are level 1.0) to a
+     1024 px grid: disk centred, north up, fixed radius 400 px.
+   - Polygons use an upper-left origin with no flip (validated on all 1,053 labels) and
+     are stored in disk-normalised coordinates, rasterised at load time.
+   - Intensity, relative per image: invert Helioviewer's byte scaling to DN/s (checked
+     frame by frame against the header mean), quantile-map level-1.0 files onto level 1.5,
+     take log10 of brightness relative to the frame's on-disk median, clip to consistent
+     per-channel limits, z-score with training statistics. Applied at load time as a
+     per-frame lookup table. aiapy degradation factors are kept as metadata only.
+   - Labels: per-polygon checks and a label-offset estimate (correction off by default).
+   - QC flags (header, QUALITY bits, MISSVALS, sha256, inversion ratio, brightness
+     outliers, saturation) and contact sheets in `outputs/qc/`. QUALITY bits follow the
+     JSOC keyword document (AIA02840 Rev. K, Appendix 3); instrument-level problems
+     (missing pixels, ISS loop open, calibration images, ...) are excluded automatically.
+   - Flagged frames are reviewed in `streamlit run app/frame_review.py` (accept/reject,
+     saved to `data/qc_review/`); `python scripts/preprocess_scss_net.py --apply-review`
+     applies decisions and exclusion rules to the cache without rebuilding it.
+   - Annotations rejected at ingest are never used.
+3. **Splits (done).** Two-month validation and test blocks per year, rotated across
+   seasons, with a 7-day buffer.
+4. **Model.** U-Net on 7 EUV channels + a geometry channel + 7 availability planes, with
+   channel dropout, and one output per feature (coronal hole, active region). The loss
+   (`training.losses.bce_dice_loss`) is masked for features a sample has no label for.
+5. **Evaluation and visualization.** Compute IoU and Dice against the held-out
    annotations, map uncertainty, and build the feature atlas.
 
 ---

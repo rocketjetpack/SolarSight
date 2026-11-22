@@ -3,7 +3,7 @@ import json
 import pytest
 from jp2_factory import make_fits, make_image, make_jp2
 
-from solarsight.data import frame_store as frame_store_module
+from solarsight import io as io_module
 from solarsight.data.frame_store import FrameConflictError, FrameStore
 from solarsight.models.frames import StoredFrame
 from solarsight.models.helioviewer import HelioviewerImage, HelioviewerJP2Header
@@ -108,11 +108,19 @@ def test_non_aia_frames_are_rejected(tmp_path):
         FrameStore(tmp_path).save(image, QUERY)
 
 
+def test_2010_headers_with_telescope_sdo_aia_are_accepted(tmp_path):
+    image = make_image(make_fits(171, "2010-07-01T00:00:42.62", TELESCOP="SDO/AIA"))
+    frame = FrameStore(tmp_path).save(image, QUERY)
+    assert frame.header.telescope == "SDO/AIA"
+    assert FrameStore(tmp_path).get(image.header) is not None
+
+
 def test_failed_write_leaves_no_partial_or_temporary_file(tmp_path, monkeypatch):
     def failing_replace(source, destination):
         raise OSError("disk full")
 
-    monkeypatch.setattr(frame_store_module.os, "replace", failing_replace)
+    # FrameStore writes through solarsight.io.atomic_write.
+    monkeypatch.setattr(io_module.os, "replace", failing_replace)
 
     with pytest.raises(OSError, match="disk full"):
         FrameStore(tmp_path).save(make_image(FITS_193), QUERY)

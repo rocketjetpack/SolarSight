@@ -1,6 +1,8 @@
 architecture: unet
 encoder_name: resnet34
+# ImageNet weights expect 3 RGB channels; with 15 inputs smp adapts the
+# first convolution, so pretrained weights help less. Compare against null.
 encoder_weights: imagenet
-in_channels: 1
-classes: 1
+in_channels: 15           # 7 EUV + geometry (mu) + 7 availability planes
+classes: 2                # coronal_hole, active_region (independent sigmoids)
 activation: null

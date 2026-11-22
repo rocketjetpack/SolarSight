@@ -1,0 +1,5 @@
+{
+  "still": "Make an art piece from SolarSight's solar data: a finished still image for a letter-size (8.5 x 11 in) print. Put your notes and code in {src} and your renders in {out}. Don't edit files outside those two folders. Don't download new data.",
+  "loop": "Make an art piece from SolarSight's solar data: a short looping film, 10 to 20 seconds. Put your notes and code in {src} and your renders in {out}. Don't edit files outside those two folders. Don't download new data.",
+  "plotter": "Make an art piece from SolarSight's data for my home-built letter-size pen plotter, which takes SVG. Put your notes and code in {src} and your SVG and previews in {out}. Don't edit files outside those two folders. Don't download new data."
+}

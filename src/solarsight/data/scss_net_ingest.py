@@ -258,7 +258,9 @@ def _build_solar_annotation(
             type="image_pixel",
             origin="upper_left",
             indexing="unknown",
-            convention_validation_status="sample_validated",
+            # Validated on all labels: feature contrast inside polygons is consistent
+            # only with an upper-left origin and no flip (see preprocessing.labels).
+            convention_validation_status="dataset_validated",
         ),
         feature_type=dataset.feature_type,
         polygons=[

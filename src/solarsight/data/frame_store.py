@@ -20,17 +20,18 @@ Guarantees:
 """
 
 import hashlib
-import os
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
 
 from PIL import Image
 
+from solarsight.io import TEMP_SUFFIX
+from solarsight.io import atomic_write as _atomic_write
 from solarsight.models.frames import StoredFrame
 from solarsight.models.helioviewer import AIA_SOURCE_IDS, HelioviewerImage, HelioviewerJP2Header
 
-TEMP_SUFFIX = ".tmp"
+SDO_TELESCOPES = frozenset({"SDO", "SDO/AIA"})
 
 
 class FrameConflictError(Exception):
@@ -68,29 +69,6 @@ def check_decodes(jp2: bytes, header: HelioviewerJP2Header) -> None:
         raise ValueError(f"Decoded image is {mode} {size}; expected L {expected_size}")
 
 
-def _fsync_directory(directory: Path) -> None:
-    fd = os.open(directory, os.O_RDONLY)
-    try:
-        os.fsync(fd)
-    finally:
-        os.close(fd)
-
-
-def _atomic_write(path: Path, data: bytes) -> None:
-    temp = path.with_name(f".{path.name}{TEMP_SUFFIX}")
-    try:
-        with open(temp, "wb") as file:
-            file.write(data)
-            file.flush()
-            os.fsync(file.fileno())
-        os.replace(temp, path)
-        _fsync_directory(path.parent)
-    except BaseException:
-        # Includes KeyboardInterrupt: never leave a partial temporary file behind.
-        temp.unlink(missing_ok=True)
-        raise
-
-
 def _file_sha256(path: Path) -> str | None:
     if not path.exists():
         return None
@@ -104,7 +82,9 @@ class FrameStore:
         self.root = Path(root)
 
     def path_for(self, header: HelioviewerJP2Header) -> Path:
-        if header.telescope != "SDO" or header.wavelength_angstrom not in AIA_SOURCE_IDS:
+        # Helioviewer's 2010 AIA headers say TELESCOP = "SDO/AIA"; later ones say "SDO".
+        supported = header.wavelength_angstrom in AIA_SOURCE_IDS
+        if header.telescope not in SDO_TELESCOPES or not supported:
             raise ValueError(
                 f"Only SDO/AIA frames are supported, got {header.telescope} "
                 f"{header.wavelength_angstrom}"

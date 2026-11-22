@@ -37,12 +37,19 @@ def make_fits(wavelength: int = 171, date_obs: str = "2012-05-15T00:00:00.34", *
     return fits
 
 
-def make_jp2(fits: dict, *, size: int = SIZE, mode: str = "L", fill: int = 7) -> bytes:
-    """Encode an image with Pillow and splice an `xml ` box after the signature and ftyp boxes."""
+def make_jp2(
+    fits: dict, *, size: int = SIZE, mode: str = "L", fill: int = 7, array=None
+) -> bytes:
+    """Encode an image with Pillow and splice an `xml ` box after the signature and ftyp boxes.
+
+    ``array`` (2-D uint8) replaces the uniform fill, e.g. to test orientation.
+    """
     buffer = io.BytesIO()
-    Image.new(mode, (size, size), fill if mode == "L" else (fill, fill, fill)).save(
-        buffer, "JPEG2000"
-    )
+    if array is not None:
+        image = Image.fromarray(array, mode="L")
+    else:
+        image = Image.new(mode, (size, size), fill if mode == "L" else (fill, fill, fill))
+    image.save(buffer, "JPEG2000")
     encoded = buffer.getvalue()
 
     keys = "".join(f"<{key}>{value}</{key}>" for key, value in fits.items())
