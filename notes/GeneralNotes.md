@@ -303,3 +303,197 @@ on the local A6000 (11-13 s/epoch).
   (rounded to 0.1 deg); 1024 px data preparation fell from 184 to 112 ms per training sample
   and 138 to 67 ms per validation sample. Gradient clipping (`--grad-clip`) and lr 5e-4 made
   1024 px filament training stable (at lr 1e-3 it diverged from epoch 35).
+
+## 2026-11-22: Many disputed coronal-hole detections are filament channels
+
+`scripts/check_filament_ch_overlap.py` (outputs in `outputs/analysis/filament_ch_overlap/`):
+on the SCSS-Net validation and test frames, the CH/AR model's coronal-hole detections
+(`unet_7ch_scratch`, threshold 0.4; components >= 20 px at 512) are split into those overlapping
+a labelled coronal hole ("matched", 413) and those that don't ("disputed", 108), and compared
+with filament predictions (mean of the three 512 px filament models, threshold 0.43), all
+within 70 deg of the central meridian.
+
+| | detections | touch a filament | share of their area | within 6 px |
+|---|---|---|---|---|
+| matched | 413 | 3% | 4% | 6% |
+| disputed | 108 | **21%** | **25%** | 27% |
+
+- Filament predictions cover only 0.5% of labelled coronal-hole area (the filament models do
+  not fire inside real coronal holes).
+- The share rises with size: 4% of disputed detections under 100 px touch a filament, 19% at
+  100-400 px, 29% at 400-1,600 px, 40% above 1,600 px.
+- The gallery shows the mechanism: the disputed detection is the broad dark lane around a
+  filament in 193 Å (a filament channel), with the filament itself as a sharp dark ribbon in
+  304 Å inside it. TrainingStatus §1 suspected exactly this confusion.
+- So for about a quarter of the disputed area the annotators were right and the model wrong,
+  which weakens "the model is better than the labels". The other three quarters (unlabelled
+  real coronal holes, quiet Sun, limb) remain unresolved; the HMI unipolarity test
+  (TrainingStatus §5.2) is the way to settle those.
+- Caveat: both models respond to dark elongated structure, and the filament predictions are
+  model output (MAGFiLO-trained), not labels.
+
+## 2026-11-22: Filament models, 512 vs 1024 px (three seeds each)
+
+All six at learning rate 5e-4 with gradient clipping 1.0 (at 1e-3 the first 1024 run diverged
+from epoch 35), Dice semimetric loss, the 70-deg label region, batch 16. Scored on the test split
+on a common grid by `scripts/compare_resolutions.py` (probabilities resampled to the grid, labels
+rasterised at it, the tolerance fixed at 4.8" = 1 px at 512 / 2 px at 1024; each run's own
+validation-chosen threshold). Results in `outputs/resolution_comparison/test.json`.
+
+| scored on | trained at 512 px | trained at 1024 px |
+|---|---|---|
+| 512 grid, tolerant F1 | 0.607 ± 0.010 (0.618, 0.601, 0.603) | **0.640 ± 0.002** (0.637, 0.642, 0.640) |
+| 1024 grid, tolerant F1 | 0.606 ± 0.011 | **0.642 ± 0.004** |
+| 512 grid, IoU | 0.329 | 0.357 |
+
+- **Resolution helps filaments**: +0.033 to +0.036 tolerant F1, every 1024 seed above every 512
+  seed (Welch t ~5.6 on three seeds each, p ~0.03). Gains in both precision and recall. Unlike
+  CH/AR, where 1024 px gave ~+0.01 within noise, consistent with filaments being thin (median
+  2.4 px wide at 512, 4.8 px at 1024).
+- **The learning-rate fix mattered more than the Dice and limb fixes**: at 512 px, lr 5e-4 +
+  clipping raised test tolerant F1 from 0.568 (lr 1e-3) to 0.607 (three-seed mean).
+- **Seed noise**: about ±0.01 at 512, ±0.003 at 1024 (three seeds each).
+- Cost: 1024 px trains ~3x slower (34 vs 11.5 s per epoch alone on the A6000).
+- Use the three 1024 models (an ensemble) as the filament reference, including as the teacher
+  if filament pseudo-labels are made for SCSS-Net frames. The overlap check above used the
+  512 ensemble; rerunning it at 1024 requires the CH/AR model's predictions resampled to 1024.
+
+## 2026-11-22: Filament pseudo-labels on SCSS-Net frames: quality check
+
+`scripts/check_filament_pseudolabels.py` (outputs in `outputs/analysis/filament_pseudolabels/`):
+68 SCSS-Net frames with a held-out MAGFiLO observation (validation/test, unseen by the filament
+models) within 12 h. The annotators' polygons are rotated from the GONG time to the SCSS time
+(sunpy Howard differential rotation, synodic; polygons crossing the limb dropped) and compared
+with the 1024 px filament ensemble (three seeds) on the SCSS frame; as a reference, the same
+ensemble against the unrotated polygons on the MAGFiLO observation's own AIA frame. Tolerant F1,
+2 px at 1024, within 70 deg of the central meridian, majority-vote labels.
+
+| gap | pairs | F1 on SCSS frame | F1 on own frame |
+|---|---|---|---|
+| <= 3 h | 7 | 0.690 | 0.700 |
+| 3-6 h | 12 | 0.640 | 0.701 |
+| 6-12 h | 49 | 0.616 | 0.680 |
+
+- At short gaps the ensemble scores the same on SCSS-Net frames as on MAGFiLO frames: no
+  domain penalty (same instrument, identical preprocessing).
+- The drop with gap is the reference ageing (filament evolution; rotation is approximate);
+  recall falls first.
+- So filament pseudo-labels on SCSS-Net frames would match humans about as well as the models
+  do on their own test set (tolerant F1 ~0.65-0.70; humans agree at ~0.81), with the same error
+  profile (small filaments missed, some false positives). Only 7 pairs in the shortest bin.
+- If used for a joint model: confident pixels only, soft (ensemble-mean) targets, uncertain
+  pixels out of the loss.
+
+## 2026-11-23: What the filament model responds to
+
+`scripts/probe_filament_model.py` (outputs in `outputs/analysis/filament_model_probes/`): the
+1024 px three-seed ensemble on the 177 MAGFiLO test frames. Tolerant scores (2 px), pixel
+counts summed over frames (micro), majority-vote labels, 70 deg of the central meridian. The
+ensemble's micro tolerant F1 is 0.707 (the single runs' 0.64 is a different aggregation).
+
+**Channel ablation** (drop a channel as training's 30% channel dropout does, so in-distribution):
+
+| channel (Å) | 94 | 131 | 171 | 193 | 211 | 304 | 335 |
+|---|---|---|---|---|---|---|---|
+| F1 without it | 0.698 | 0.663 | 0.686 | 0.699 | 0.709 | 0.665 | 0.697 |
+| F1 with only it | 0.08 | 0.10 | 0.20 | 0.33 | 0.21 | 0.29 | 0.11 |
+
+No channel suffices alone; 304 and 131 carry the most that the others don't (-0.04 each).
+Measured filament contrast (inside label minus a 3-6 px ring, normalised units) is negative
+in every channel, strongest in 304 (-0.64), 193 (-0.49), 211 (-0.39); weakest in 131 (-0.15).
+Why 131 matters despite its weak contrast is untested (one guess: telling filaments from
+coronal holes, which differ in 131; not checked).
+
+**Skill by latitude** (|latitude| bands, test split): F1 0.66 (0-15 deg), 0.71 (15-30), 0.75
+(30-45), 0.66 (45-60); 60-75 deg has only 1,349 label pixels, recall 0.33; nothing above 75
+deg. The model cannot be used for polar-crown filaments.
+
+**Synthetic probes** (36 quiet-Sun places in 12 test frames; shapes carry the measured
+per-channel filament contrast, scaled 0-2x; mean ensemble probability inside the shape):
+
+| shape (at 1x contrast) | 4 px | 8 px | 16 px |
+|---|---|---|---|
+| curved ribbon, 120 px long | 0.78 | 0.43 | 0.10 |
+| disk of the same area | 0.06 | 0.02 | 0.007 |
+
+- It responds to thin, elongated dark structures, not dark area: same darkness and area,
+  10-40x more response when elongated; thinner is stronger.
+- Sharply nonlinear: at 0.5x contrast nothing fires (<= 0.03); at 1.5x even 16 px ribbons do.
+- A conjunction across channels: a ribbon dark in one channel only barely registers even at
+  2x (304 alone 0.002, 193 alone 0.05, 335 alone 0.25).
+- Not an edge detector at filament contrast (120 px dark square: rim 0.04, interior 0.001),
+  but at 1.5-2x the square's inner rim lights up (0.37-0.71) while its interior stays dark:
+  the rim of a strongly dark region looks like a thin dark band. Coronal holes are darker than
+  filaments, so filament false positives along coronal-hole edges are plausible; untested.
+- Probes are additions to real frames in normalised units, a question to the model, not a
+  solar feature; contrasts are pixel-weighted means and real filaments vary.
+
+## 2026-11-23: Disputed coronal holes, magnetic test
+
+`scripts/fetch_hmi_magnetograms.py` + `scripts/check_disputed_ch_magnetic.py` (outputs in
+`outputs/analysis/disputed_ch_magnetic/`). Question: are the CH model's disputed detections
+(no overlap with an SCSS-Net label) coronal holes the annotators missed, or something else?
+
+**Method, from the literature.** Coronal holes sit on one dominant polarity; filament channels
+on polarity inversion lines. Measure: flux balance R = |sum B_r A| / sum |B_r| A over the
+region (Hofmeister et al. 2017 ApJ 835, 268: 49 +- 16 % for their coronal holes; Heinemann et
+al. 2019 Sol. Phys., CATCH: mean 36 %, non-CH screen R < 10 % or skewness < 1; Reiss et al.
+2015: ideally 1 for coronal holes, 0 for filament channels). Lowder et al. 2014's |skewness| >
+0.5 does not transfer to HMI resolution (CATCH: coronal-hole skewness 8.2 +- 2.1; here even
+random quiet-Sun patches exceed it), so not used. No paper validates a threshold, so the
+decision rests on comparisons: SCSS-Net labelled coronal holes as the reference, and each
+disputed shape moved to 3 random quiet-Sun places as a paired null.
+
+**Data.** HMI hmi.m_45s line-of-sight magnetograms (JSOC via VSO, real Gauss; Helioviewer's
+8-bit HMI JP2s don't record their scaling), nearest to each of the 156 SCSS-Net
+validation/test frames with a labelled coronal hole (gaps of seconds; 17 transient VSO
+failures re-fetched). B_r = B_los / mu, true area 1/mu (as Hofmeister et al.), box-averaged to
+the 1024 grid (2.4", 45 s noise ~2 G). Alignment check: |B_r| vs AIA 304 correlation peaks at
+zero shift in all 12 frames tested.
+
+**Limb.** Toward the limb the line-of-sight field is mostly horizontal and 1/mu amplifies the
+noise; balance there is unreliable (a polar-limb disputed region gave R = 0.01 on noise). All
+conclusions below use regions with mean mu >= 0.5 (within ~60 deg of disk centre). On the
+whole disk the same comparisons look more "balanced" for every group (labels 0.33 vs 0.41).
+
+| group (mean mu >= 0.5) | n | median R | CH-like (R >= label median 0.41) | balanced (R < label p10 0.14) |
+|---|---|---|---|---|
+| labelled coronal holes | 326 | 0.41 | 50 % | 10 % |
+| CH-model detections matching a label | 316 | 0.42 | | |
+| disputed, touching a filament | 23 | 0.14 | 0 % | 48 % |
+| disputed, not touching | 52 | 0.30 | 40 % | 33 % |
+| same shapes moved to quiet Sun | 295 | 0.29 | 33 % | 28 % |
+
+- Labelled coronal holes behave as the literature says (median 0.41; 6 % fail CATCH's screen).
+- **Disputed detections touching filaments are magnetically balanced**: none CH-like; 78 % more
+  balanced than their own shape elsewhere (paired Wilcoxon p = 1e-4). Together with the
+  overlap result (2026-11-22), they are filament channels, and the annotators were right.
+- **The other central disputed detections look like the quiet Sun around them**: CH-like and
+  balanced shares match the shape-matched null (paired p = 0.28). The magnetic test cannot call
+  them as a group; individually ~40 % are as unipolar as a typical labelled hole (candidates
+  for a manual look) and a third are balanced. Quiet Sun near coronal holes is often unipolar
+  too, so CH-like balance is necessary, not sufficient.
+- 31 of the 83 non-touching disputed detections lie near the limb (mean mu < 0.5): untested.
+- By area: of the disputed area (316,572 px at 1024), 25 % touches filaments (balanced), 46 %
+  is central and non-touching (mixed), 29 % is near the limb (untested).
+- Caveats: 45 s magnetograms (noisier than the 720 s used in the papers; dilutes R for all
+  groups alike); mu-correction; small regions are noisy; CH detections are model predictions at
+  512 px upsampled to 1024; filament masks are the 512 ensemble's predictions.
+- Next steps that could settle the mixed group: persistence and rigid rotation over several
+  days (coronal holes persist), and darkness relative to the labelled holes.
+
+## 2026-11-23: Two input problems in the 2010-2026 daily sweep (found via the Darkness Catalogue)
+
+1. **June 2010 - January 2011 frames are mis-scaled.** Every 193 Å frame in that span is flagged
+   `inversion_outlier` (inverted mean over header DATAMEAN/EXPTIME = 3.1-4.0; 1.02 from
+   February 2011): Helioviewer's early JP2s use a byte scaling different from `HV_SCALING`.
+   The flag exists, but `scripts/daily_inference.py` and the art extracts did not drop flagged
+   frames, so the 2010 model predictions (Wings, Drift 2010-2026, the Magnetic Cycle) come
+   from wrongly scaled inputs. Other channels not yet checked. Fix: derive the early scaling
+   from header statistics (DATAMEDN, DATAP01/P99) or exclude those frames.
+2. **The 8-bit floor binds at solar minimum.** 193 Å bytes floor at 20 DN/s; as the detector aged
+   (aiapy degradation 0.95 -> 0.56 by 2019) and the minimum corona dimmed, the floor in
+   relative_log rose from -0.88 (2011-2014, the training years) to -0.44 (2019). In 2017-2021
+   coronal holes are clipped far above anything the CH model saw in training: a domain shift
+   for its minimum-years predictions, unvalidated. The rise in `inversion_outlier` flags in
+   2019-2020 (21-30% of frames, ratio ~1.12) is the same censoring.

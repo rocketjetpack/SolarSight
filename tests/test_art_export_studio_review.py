@@ -96,6 +96,22 @@ def test_studio_run_records_everything(tmp_path):
     assert [r["id"] for r in st.runs()] == [run.id]
 
 
+def test_run_snapshots_the_piece_sources(tmp_path):
+    piece = tmp_path / "art" / "film"
+    piece.mkdir(parents=True)
+    (piece / "render.py").write_text("import look\n")
+    (piece / "look.py").write_text("WIDTH = 1.6\n")
+    (piece / "notes.md").write_text("not code\n")
+    st = studio.Studio("film", output_root=tmp_path / "out", source_root=tmp_path / "art")
+    with st.run("r", sketch=piece / "render.py") as run:
+        pass
+    assert (run.dir / "sources" / "look.py").read_text() == "WIDTH = 1.6\n"
+    assert not (run.dir / "sources" / "notes.md").exists()
+    record = json.loads((run.dir / "run.json").read_text())
+    assert set(record["sources"]) == {str(piece / "look.py"), str(piece / "render.py")}
+    assert all(len(h) == 64 for h in record["sources"].values())
+
+
 def test_failed_run_is_recorded(tmp_path):
     st = studio.Studio("x", output_root=tmp_path)
     with pytest.raises(RuntimeError):

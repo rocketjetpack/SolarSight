@@ -9,6 +9,11 @@ backed by data and which were censored by Helioviewer's byte scaling:
   to -1, active regions around +0.5 to +1.5 (channel-dependent).
 - ``dn_per_s``: approximate linear intensity (Helioviewer bytes inverted). Use this for
   stretches that expect linear data (asinh, MGN).
+- ``intensity``: log10 of DN/s corrected for detector degradation (aiapy V10 table, the
+  frame's date). One brightness scale for every date, and the clip bounds are the same
+  physical brightness in every frame (to within the slow degradation), so per-pixel extremes
+  over a stack compare like with like (``solarsight.art.extremes``). The table ends in
+  November 2020; later dates keep its last factor.
 - ``byte``: the raw Helioviewer byte, 0-255.
 
 Limits to respect (see the skill's ``references/solarsight.md``):
@@ -45,8 +50,8 @@ from solarsight.preprocessing.geometry import (
 from solarsight.preprocessing.intensity import bytes_to_dn_per_s, relative_log
 from solarsight.preprocessing.labels import rasterize
 
-Unit = Literal["relative_log", "dn_per_s", "byte"]
-UNITS: tuple[str, ...] = ("relative_log", "dn_per_s", "byte")
+Unit = Literal["relative_log", "dn_per_s", "intensity", "byte"]
+UNITS: tuple[str, ...] = ("relative_log", "dn_per_s", "intensity", "byte")
 DEFAULT_CACHE = Path("data/processed/scss_net_v2")
 FEATURES = ("coronal_hole", "active_region")
 _BYTES = np.arange(256, dtype=np.float64)
@@ -191,6 +196,7 @@ class SolarArchive:
         store = frame_store if frame_store is not None else paths.get("frame_store")
         self.frame_store = _resolve(store, self.cache_dir) if store is not None else None
         self._row = {sid: i for i, sid in enumerate(self.reader.samples["sample_id"])}
+        self._degradation = None
 
     @property
     def samples(self) -> pd.DataFrame:
@@ -242,6 +248,15 @@ class SolarArchive:
 
     # -- unit conversion
 
+    def degradation(self, wavelength: int, time: pd.Timestamp) -> float:
+        """aiapy degradation factor (V10 table) for a channel on a date; cached per day."""
+        if self._degradation is None:
+            from solarsight.art.extremes import DEGRADATION_TABLE
+            from solarsight.preprocessing.intensity import DegradationModel
+
+            self._degradation = DegradationModel(DEGRADATION_TABLE, 10)
+        return self._degradation.factor(wavelength, time.to_pydatetime())
+
     def table(self, sample_id: str, wavelength: int, unit: Unit = "relative_log") -> np.ndarray:
         """256-entry float64 table: Helioviewer byte -> ``unit`` for this frame."""
         if unit not in UNITS:
@@ -256,6 +271,11 @@ class SolarArchive:
         if unit == "dn_per_s":
             b = _BYTES if harmonization is None else harmonization
             return bytes_to_dn_per_s(b, wavelength)
+        if unit == "intensity":
+            from solarsight.art.extremes import intensity_table
+
+            return intensity_table(wavelength, harmonization,
+                                   self.degradation(wavelength, pd.Timestamp(row["time"])))
         median = float(row[f"median_byte_{wavelength}"])
         if not np.isfinite(median):
             raise ValueError(f"{sample_id} {wavelength} Å: no on-disk median (channel missing)")

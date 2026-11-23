@@ -59,3 +59,12 @@ logs/
 
 # Local Claude Code settings (machine-specific permissions); project skills are tracked
 .claude/settings.local.json
+
+# Art folders outside the rotation film's process (nothing in art/rotation, src, scripts or
+# tests uses them): the removed pieces and studies, and the years pieces (When, Script).
+# Ignoring does not untrack files already in git: see `git rm -r --cached <dir>`.
+art/_studies/
+art/pass/
+art/passage/
+art/turning/
+art/years/

@@ -128,6 +128,36 @@ def load_run(run_dir: str | Path, device: str = "cpu", checkpoint: str = "best.p
     )
 
 
+class MeanProbability(torch.nn.Module):
+    """Ensemble of segmentation models: returns the logit of the mean of the members'
+    probabilities, so ``torch.sigmoid`` of its output (as in ``predict``) is the ensemble mean.
+    """
+
+    def __init__(self, models: list[torch.nn.Module]):
+        super().__init__()
+        self.models = torch.nn.ModuleList(models)
+
+    def forward(self, x: torch.Tensor) -> torch.Tensor:
+        p = torch.stack([torch.sigmoid(m(x).float()) for m in self.models]).mean(0)
+        return torch.logit(p.clamp(1e-6, 1 - 1e-6))
+
+
+def ensemble(runs: list["Run"]) -> tuple[torch.nn.Module, dict[str, float]]:
+    """(model, thresholds) for one run or the mean-probability ensemble of several runs with
+    the same features and image size; ensemble thresholds are the mean of the runs'."""
+    first = runs[0]
+    for other in runs[1:]:
+        if (list(other.data_config.features) != list(first.data_config.features)
+                or other.data_config.image_size != first.data_config.image_size):
+            raise ValueError(f"{other.run_dir}: features or image size differ from "
+                             f"{first.run_dir}")
+    if len(runs) == 1:
+        return first.model, dict(first.thresholds)
+    thresholds = {f: float(np.mean([r.thresholds[f] for r in runs]))
+                  for f in first.data_config.features}
+    return MeanProbability([r.model for r in runs]), thresholds
+
+
 @torch.no_grad()
 def predict(
     model: torch.nn.Module,

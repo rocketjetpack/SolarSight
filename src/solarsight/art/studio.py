@@ -4,7 +4,8 @@ A piece lives in two places:
 
 - ``art/<piece>/``          tracked: brief.md, journal.md, sketch code
 - ``outputs/art/<piece>/``  git-ignored: one directory per run, holding the renders,
-                            ``run.json`` and a copy of the sketch source
+                            ``run.json``, a copy of the sketch and ``sources/``: every .py
+                            of the piece folder (modules the sketch imports included)
 
 Usage in a sketch::
 
@@ -24,6 +25,7 @@ carries it in its metadata.
 
 from __future__ import annotations
 
+import hashlib
 import inspect
 import itertools
 import json
@@ -190,6 +192,28 @@ class Run:
         if sketch is not None and Path(sketch).is_file():
             self.sketch = str(sketch)
             shutil.copy2(sketch, self.dir / f"sketch{Path(sketch).suffix}")
+        self.sources = self._snapshot_sources(sketch)
+
+    def _snapshot_sources(self, sketch: Path | None) -> dict[str, str]:
+        """Copy every .py file of the piece's folder (and the sketch's folder, if elsewhere)
+        into <run>/sources/, so modules the sketch imports are kept with the run too; returns
+        {path: sha256}."""
+        folders = {self.studio.source_dir}
+        if sketch is not None and Path(sketch).is_file():
+            folders.add(Path(sketch).parent)
+        hashes = {}
+        for folder in sorted(folders):
+            if not folder.is_dir():
+                continue
+            for src in sorted(folder.glob("*.py")):
+                data = src.read_bytes()
+                dest = self.dir / "sources" / src.name
+                if dest.exists() and dest.read_bytes() != data:  # same name, another folder
+                    dest = self.dir / "sources" / f"{folder.name}__{src.name}"
+                dest.parent.mkdir(exist_ok=True)
+                dest.write_bytes(data)
+                hashes[str(src)] = hashlib.sha256(data).hexdigest()
+        return hashes
 
     # -- context manager
     def __enter__(self) -> Run:
@@ -230,7 +254,7 @@ class Run:
             "id": self.id, "piece": self.studio.piece, "name": self.name,
             "started": self.started.isoformat(), "seed": self.seed, "params": self.params,
             "git_revision": self.git_revision, "git_dirty": self.git_dirty,
-            "sketch": self.sketch,
+            "sketch": self.sketch, "sources": self.sources,
         }
 
     def colophon(self, title: str = "", mode: str = "interpretive", statement: str = "",
