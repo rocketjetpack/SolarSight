@@ -15,6 +15,8 @@ Tone (--tone-start/--tone-end, default the film's span): from the stacks' disk p
 by the pilot's choices relative to the disk's 0.5% and 99.9% points:
 171: (p0.5 - 0.24, p99.9 + 0.01, 1.4); 193: (p0.5, p99.9 + 0.06, 1.5);
 304: (p0.5 - 0.25, p99.9 + 0.11, 1.4).
+--tones-from <run.json> reuses an earlier run's tones instead (the sample shifts whenever a
+stack's observed/filled frames change, e.g. after a repair, and the tones key the segments).
 A frame missing from a stack (no data within 12 h either side) holds that panel's last frame.
 
     python art/rotation/film.py --start 2024-05-01 --end 2024-06-01 --name may-2024
@@ -55,6 +57,8 @@ parser.add_argument("--clock", default="30fps-30s", help="stack directory under 
 parser.add_argument("--root", type=Path, default=Path("data/processed/rotation"))
 parser.add_argument("--tone-start")
 parser.add_argument("--tone-end")
+parser.add_argument("--tones-from", type=Path, help="run.json whose tones to reuse")
+parser.add_argument("--no-band", action="store_true", help="no unrolled strip in the top band")
 parser.add_argument("--workers", type=int, default=24)
 parser.add_argument("--crf", type=int, default=16)
 parser.add_argument("--detail", default="", help="local detail per channel, e.g. "
@@ -205,7 +209,9 @@ def render(k: int) -> bytes:
         canvas[look.PANEL_TOP:look.PANEL_TOP + look.PANEL, i * look.PANEL:(i + 1) * look.PANEL] = \
             img * look.edge_fade()[..., None]
     canvas[look.PANEL_TOP + look.PANEL:] = CAPTIONS[1]
-    canvas = look.draw_unrolled(canvas, t, TAPE["image"], TAPE["labels"], END, TAPE["title"])
+    if not args.no_band:
+        canvas = look.draw_unrolled(canvas, t, TAPE["image"], TAPE["labels"], END,
+                                    TAPE["title"])
     img = look.stamp(canvas, t, look.DATE_SIZE, look.TIMELINE_DATE_TOP)
     rng = np.random.default_rng(k)  # dither, moving like grain
     q = np.floor(np.clip(img, 0, 1) * 255 + rng.random(img.shape, dtype=np.float32))
@@ -237,18 +243,24 @@ if __name__ == "__main__":
                          pd.Timedelta(days=2))
     for wl in WLS:
         DEG[wl] = dict(zip(days, degradation_factors(wl, [d.to_pydatetime() for d in days])))
-    TONES.update(tones())
+    if args.tones_from:
+        TONES.update({int(wl): tuple(v) for wl, v in
+                      json.loads(args.tones_from.read_text())["params"]["tones"].items()})
+    else:
+        TONES.update(tones())
     CAPTIONS = look.captions([look.VERSIONS[p] for p in PANELS])
     field_cache = args.root / "fields"
     PREDICTIONS.extend(ol.load(TAPE_START, END, field_cache=field_cache,
                                workers=args.workers))
     started = time.time()
-    build_tape()
+    if not args.no_band:
+        build_tape()
     print(f"tape: {TAPE['image'].shape[1]} columns in {time.time() - started:.0f} s", flush=True)
     ks = frame_ks()
     params = {"start": str(START), "end": str(END), "clock": CLOCK, "panels": list(PANELS),
               "tones": {str(k): v for k, v in TONES.items()}, "tone_rules": RULES,
               "tone_span": [args.tone_start or str(START), args.tone_end or str(END)],
+              "tones_from": str(args.tones_from) if args.tones_from else None,
               "shoulder_knee": look.SHOULDER_KNEE,
               "detail": {"amount": DETAIL, "sigmas": look.DETAIL_SIGMAS, "k": look.DETAIL_K,
                          "limb": look.DETAIL_LIMB},
@@ -260,8 +272,11 @@ if __name__ == "__main__":
                            "grey": look.UNROLL_GREY, "level": look.UNROLL_GREY_LEVEL,
                            "tape_start": str(TAPE_START)}, "crf": args.crf,
               "frames": len(ks), "predictions": len(PREDICTIONS)}
+    if args.no_band:
+        params["band"] = False
     digest = hashlib.sha1(json.dumps({k: v for k, v in params.items() if k not in (
-        "start", "end", "frames", "predictions")}, sort_keys=True, default=str).encode())
+        "start", "end", "frames", "predictions", "tones_from")}, sort_keys=True,
+        default=str).encode())
     segdir = Path("outputs/art/rotation/segments") / f"{args.name}-{digest.hexdigest()[:8]}"
     segdir.mkdir(parents=True, exist_ok=True)
     with Studio("rotation").run(f"film-{args.name}", params=params, seed=0) as run:

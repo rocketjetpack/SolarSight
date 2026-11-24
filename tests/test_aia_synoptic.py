@@ -50,10 +50,29 @@ def test_read_divides_by_exposure_and_flips(tmp_path):
     fits.HDUList([fits.PrimaryHDU(), hdu]).writeto(path)
     frame = syn.read(path)
     assert frame.data[0, 0] == pytest.approx(data[-1, 0] / 2, rel=1e-3)  # bottom row -> top
+    assert np.array_equal(syn.read(path.read_bytes()).data, frame.data)  # from bytes too
     assert (frame.cx, frame.cy, frame.radius) == (1.5, 1.5, 400.0)
     hdu.header["QUALITY"] = 1 << 16  # an excluded bit
     fits.HDUList([fits.PrimaryHDU(), hdu]).writeto(path, overwrite=True)
     assert syn.read(path) is None
+
+
+def test_read_rejects_non_finite_data(tmp_path):
+    # clean QUALITY but NaN data (seen 2025-12-24): rejected, so the gap fill covers it
+    fits = pytest.importorskip("astropy.io.fits")
+    data = np.full((4, 4), 10.0, np.float32)
+    data[1, 2] = np.nan
+    hdu = fits.ImageHDU(data)
+    for k, v in {"EXPTIME": 2.0, "QUALITY": 0, "CRPIX1": 2.5, "CRPIX2": 2.5, "RSUN_OBS": 960.0,
+                 "CDELT1": 2.4, "T_OBS": "2025-12-24T10:00:00Z"}.items():
+        hdu.header[k] = v
+    path = tmp_path / "f.fits"
+    fits.HDUList([fits.PrimaryHDU(), hdu]).writeto(path)
+    assert syn.read(path) is None
+    data[1, 2] = 10.0
+    fits.HDUList([fits.PrimaryHDU(), fits.ImageHDU(data, hdu.header)]).writeto(path,
+                                                                             overwrite=True)
+    assert syn.read(path) is not None
 
 
 def test_utc_with_and_without_z():

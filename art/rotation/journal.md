@@ -202,3 +202,111 @@ filaments show as dark channels (GeneralNotes, MAGFiLO entry), so filaments go o
   limiter is set to 200 MB/s. JSOC does not go near it: 8 connections ~15 MB/s, 12 ~23 MB/s,
   64 ~30-36 MB/s while downloading (per-client ceiling; no 429/503 seen). Restarted at 32
   connections (about the same speed, half the load on JSOC). ~2.3 h for the remaining months.
+- Stacks complete (2024-01 to 2025-12, three channels): 24,121 frames each, frame indices
+  continuous across months; filled across gaps 277 (171, 193) and 282 (304) frames (~1.2%), none
+  missing; 0 failed files; 304 GB fetched, 142 GB of stacks kept, raw deleted. Throughput with
+  32 connections 17-29 MB/s. Stopped here, no rendering (user: render only when asked).
+
+## 2026-11-24: presentation styles (`mock_styles.py`, 2024-05-10 11:55 UT)
+
+Field (survey): cinematic single-Sun timelapses (Doran, NASA) own spectacle; wavelengths as
+small multiples or cycled in time (Rinsler & Walsh's *SUN*); Semiconductor keep the
+instrument visible; the machine's perception is the open niche. Mocked:
+- 1 triptych (the film's own frame): reads as an explanation; Suns at 1280 px.
+- 2 one Sun, full height (2000 px panel), channel cycling: cinematic. The 1024 px stack
+  upsampled ~2x is visibly soft at 1:1 next to the 4096 px JP2 averaged down (clear gain:
+  fine loops resolved). The 171 -> 193 cross-fade at 50% mixes the two palettes into a muddy
+  bronze; a cut at a rotation boundary or a dip through dark may read better.
+- 4a the triptych as the models see it (grey channel + probability glow): the glows read as
+  flat filled shapes (the models are near-certain inside regions); what they add is the
+  sub-threshold marks: e.g. the long southern filament arc and faint coronal-hole patches,
+  visible as glow but not outlined (below 0.433 / 0.40).
+- 4b the Sun | the models' view (confidence as light on black): the strongest graphic of the
+  three, but diagram-like; a gentler mapping and bloom would make it read as light.
+- Storage (user: Ceph for bulk data, never home): `solarsight.data.shards` (zip shards, stored
+  members, SHA-256 manifest, atomic, resumable, process-safe reads; tests), `scripts/
+  archive_data.py` (copy | pack | verify), the 4096 fetcher writing shards (`--store`). Real
+  tests: 725 synoptic FITS packed and verified in 6 s, members byte-identical; one month of 171
+  4096 JP2s (1,019 files, 1.1 GB) fetched into one shard, verified, decoded at 2048 px,
+  staging removed. JP2 decode and synoptic read now accept bytes.
+
+## 2026-11-24: the cycle 25 film
+
+- Full render (plain, no detail): `outputs/art/rotation/20261124-035155-film-cycle25/`,
+  24,121 frames, 13.4 min, ~2.3 h on 24 workers. One defect: 2025-12-24 08:54-11:49 UT the 171
+  and 193 disks are black for 5 frames, and the unrolled band carries a thin dark stripe after
+  it (NaN cast to 8 bits).
+- Cause: 34 JSOC synoptic files (17 each in 171 and 193, 09:00-11:54 UT) are all NaN, yet their
+  headers read QUALITY 0, PERCENTD 100, MISSVALS 0, science mode. The QUALITY check passed them
+  and the shutter mean spread the NaN. 304 was clean; Helioviewer's 4096 JP2s for those hours
+  are full size. No other month had a NaN (any would have warned).
+- Fix: `aia_synoptic.read` rejects files with any non-finite pixel (test added); December
+  re-stacked for 171/193: the other 1,018 frames bit-identical, frames 772-774 now filled,
+  771 and 775 observed from their 2 and 1 good files.
+- Re-render: the tone sample (48 evenly spaced observed frames) shifted with the 3 fewer
+  observed frames, which changed the segment key and would have re-rendered everything.
+  `film.py --tones-from <run.json>` now reuses a run's tones (recorded, not part of the key);
+  23 segments reused, December re-rendered (366 s). Final:
+  `outputs/art/rotation/20261124-064540-film-cycle25/` (4K 4.7 GB, 1080p 1.0 GB).
+- 4096 download finished: 72 shards, 72,310 JP2s, 77.6 GB on Ceph, 190 min at ~9 MB/s; 327
+  near-empty files (29-73 KB) rejected by the size check and 53 frame times with no file:
+  those frames are absent from the shards (a next-nearest fallback would recover most).
+
+## 2026-11-24: jerks in the triptych; the 4K single-Sun test
+
+- User: "points where the sun jerks around over less than a second". Measured in the film
+  itself (each panel's frame-to-frame phase-correlation shift at 960 px, minus the local steady
+  rotation): two kinds, all three panels together.
+  - Quarterly, a few hours mid-day UT: 2024-01-10, 04-10, 07-24, 10-02; 2025-01-15, 07-23,
+    10-01. The 304 limb fit puts the disk 12-24 px (1024 scale) off its header centre; the
+    synoptic level-1.5 files are mis-registered while QUALITY is clean, the shutter average
+    doubles the limb (n=3 of differently offset files), and the gap fills either side inherit
+    part of the offset. Worst film jump: 2024-01-10 21:06, ~14 px at 4K in one frame.
+  - Daily, one frame, ~2 px at 4K, 06:40-08:50 UT on runs of days in late January and late
+    July / early August (both years): the same weeks and hours as the near-empty 4096 JP2s
+    (e.g. 07:19 UT daily, 2024-01-17..31). Cause not identified.
+  - The 304 limb fit (steepest outward drop on 720 rays, robust circle fit) is clean on the
+    quiet disk (median 0.24 px) and finds the quarterly events; 171/193 limbs are too soft
+    (+-2-4 px). It is too noisy for the 2 px daily twitches.
+- 4K single-Sun test (`single.py`, style 2): 171 A + active-region outlines, 2024-05-01..15,
+  Helioviewer 4096 JP2s from the shard store decoded at 2048, the triptych's tones. 462 frames,
+  444 observed, 18 filled (14 QUALITY-excluded, 4 missing); 15.4 s; encoded in 175 s.
+  No jerks (frame-to-frame shift 1.1-1.3 px at 960, steady). 1:1 crops: loop structure the
+  1024 stacks cannot show.
+
+## 2026-11-24: the short film (`reel.py`)
+
+- User: title; the raw data going into a model and what it does; ~15 s triptych; ~30 s single
+  Sun sweeping the three channels and their outlines.
+- One clock and one day: the model section shows runs/unet_7ch_scratch on daily_2024_05_08
+  (fp32, CPU; matches the stored bf16 predictions to 0.014), which is also the triptych's first
+  frame (k 4224); the single Sun continues from k 4674 to 5573 (2024-05-22 .. 06-18), 171 ->
+  193 -> 304 A, 10 s each, through 0.4 s dips to black (the cross-fade was muddy in the mocks).
+  The window avoids the quarterly pointing events; one ~1 px twitch (2024-05-09 01:01) remains.
+- Model section beats: seven channel tiles in AIA colours drain to grey ("numbers, not
+  colours"); they stack into the 15-plane input; the U's stages appear with this day's six most
+  varied maps each (nearest-neighbour enlarged so the 16 and 32 px stages show their blocks;
+  display gamma 0.6, the maps are sparse); outputs masked beyond 1.0 R (the raw output off the
+  disk is meaningless) over a faint disk; outlined at 0.40; then each map, resampled to its
+  panel, moves into the triptych, the filament ensemble's map joins, the Suns fade in.
+- Single Sun: circular vignette 1.12-1.27 R (the 193 and 304 corona reached the 2000 px panel's
+  edges and showed its square); the triptych's 171 panel grows into it over 1 s.
+- Refactors: `hires.Hires` (from single.py), `outlines.probability` (from mock_styles.py).
+- v2 (user: the model section too fast; unsure about the unrolled strip): the model section
+  played on a stretched timeline, beat by beat (WARP_OLD -> WARP_NEW: channels 7 s, stacking
+  4.5 s, encoder 9 s, decoder 5 s, outputs 6 s, into the triptych 6 s; 37.5 s in all); the
+  strip off (`film.py --no-band`, recorded only when off so the cycle25 segment key holds;
+  `reel.py --band` restores it). 92.5 s: `outputs/art/rotation/20261124-173238-reel-reel/`.
+- User: v2 is the keeper.
+- v3 (user: nothing in the film about the GONG data behind the filament model): a 15 s
+  filament beat between the outputs and the move into the triptych. The U fades, the CH/AR
+  outputs hold; a MAGFiLO training image (2015_03_25__01_55_54_gong_U: Udaipur, three
+  annotators, a long hooked filament clear in both) shows the GONG H-alpha JPEG masked to the
+  disk (the archive JPEGs carry NSO's text, logo and a limb circle at ~0.99 R; stretch 1-99.97
+  pct, which keeps plage unclipped), each annotator's outlines drawn on in turn; a copy of the
+  outlines travels onto the paired AIA 304 frame (magfilo_v1, 11 s apart; the stored
+  polygons, corrected onto AIA), then dims so the dark ribbons show; the ensemble's stored
+  map for 8 May 2024 (1024 px, CMD fade as in the film) joins the outputs as a third tile and
+  all three move into their panels together (the old in-place fade-in and its caption are
+  gone). Captions say the network sees EUV only and learned from people's outlines on GONG.
+  Credits add MAGFiLO (Ahmadzadeh et al. 2024) and GONG/NISP. 107.5 s.

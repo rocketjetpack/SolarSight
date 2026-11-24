@@ -69,17 +69,24 @@ class SynopticFrame:
     quality: int
 
 
-def read(path: str | Path) -> SynopticFrame | None:
-    """One synoptic file as DN/s, or None if its QUALITY has an excluded bit or no exposure."""
+def read(path: str | Path | bytes) -> SynopticFrame | None:
+    """One synoptic file (a path, or its bytes, e.g. from a shard store) as DN/s, or None if
+    its QUALITY has an excluded bit, it has no exposure, or any pixel is not finite (files
+    with clean QUALITY but all-NaN data exist: 2025-12-24 ~09-12 UT in 171 and 193; normal
+    files have no NaN, so one bad file would blank an averaged frame)."""
+    from io import BytesIO
+
     from astropy.io import fits
 
-    with fits.open(path) as h:
+    with fits.open(BytesIO(path) if isinstance(path, bytes) else path) as h:
         hd, d = h[1].header, h[1].data
         quality = int(hd.get("QUALITY", 0))
         if quality & EXCLUDE_MASK or not hd.get("EXPTIME", 0) > 0:
             return None
         size = d.shape[0]
         img = np.asarray(d[::-1], np.float32) / np.float32(hd["EXPTIME"])
+        if not np.isfinite(img).all():
+            return None
         return SynopticFrame(img, float(hd["CRPIX1"]) - 1, size - float(hd["CRPIX2"]),
                              float(hd["RSUN_OBS"]) / float(hd["CDELT1"]),
                              utc(hd["T_OBS"]), quality)

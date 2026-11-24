@@ -163,3 +163,34 @@ def distance(predictions: list[Prediction], feature: str, t: pd.Timestamp, out: 
 def stroke(d: np.ndarray, width: float) -> np.ndarray:
     """Anti-aliased line alpha from a signed distance (px): full within width/2 of the zero."""
     return np.clip(width / 2 + 0.5 - np.abs(d), 0, 1)
+
+
+def probability(predictions: list[Prediction], stores: dict, feature: str, t: pd.Timestamp,
+                out: Disk) -> np.ndarray:
+    """The model's stored probability for ``feature`` at time t on ``out``'s grid, carried by
+    rotation and blended between the two nearest predictions as ``distance`` is (0 beyond
+    1.0 R_sun; filaments faded by CMD_FADE). ``stores``: ``_stores(cache)``."""
+    name, channel = SOURCES[feature]
+    meta, probs, pos = stores[name]
+    size = meta["image_size"]
+    src = Disk(size, canonical_center(size), canonical_center(size), canonical_radius(size))
+    i = np.searchsorted([p.time for p in predictions], t, side="right")
+    a, b = predictions[max(i - 1, 0)], predictions[min(i, len(predictions) - 1)]
+    u = 0.0 if a is b else (t - a.time) / (b.time - a.time)
+    grid = out.coords()
+    num, den = np.zeros(grid[0].shape), np.zeros(grid[0].shape)
+    lon = None
+    for p, wt in ((a, 1 - u), (b, u)):
+        if wt <= 0 or p.sample_id not in pos:
+            continue
+        img = np.asarray(probs[pos[p.sample_id], channel], np.float32) / 255
+        w = warp(out, t, src, p.time, grid)
+        vis = wt * smoothstep(0.0, 0.08, np.nan_to_num(w.z, nan=-1))
+        num += vis * sample(img, w, fill=0.0)
+        den += vis
+        lon = w.lon
+    res = np.where(den > 1e-6, num / np.maximum(den, 1e-6), 0.0)
+    res *= np.hypot(*grid) <= 1.0
+    if feature in CMD_FADE and lon is not None:
+        res *= 1 - smoothstep(*CMD_FADE[feature], np.abs(np.nan_to_num(lon, nan=90)))
+    return res.astype(np.float32)
