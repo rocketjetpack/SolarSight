@@ -110,3 +110,30 @@ def test_decode_keeps_orientation_and_reduces(tmp_path):
     half = decode_jp2(path, reduce=1)
     assert half.shape == (32, 32) and half[4, 24] > 150
     assert read_embedded_fits_keywords(path)["WAVELNTH"] == "171"
+
+
+def test_heliographic_projection_known_points_and_round_trip():
+    import numpy as np
+    import pytest
+
+    from solarsight.preprocessing.geometry import (
+        central_meridian_distance,
+        disk_coordinates,
+        to_disk,
+        to_heliographic,
+    )
+
+    lat, lon = to_heliographic([0.0, 1.0, 0.0, 0.5], [0.0, 0.0, 1.0, 0.0], 0.0)
+    assert np.degrees(lat).tolist() == pytest.approx([0, 0, 90, 0])
+    assert np.degrees(lon).tolist() == pytest.approx([0, 90, 0, 30])
+    lat, _ = to_heliographic(0.0, 0.0, 7.0)  # disk centre sits at latitude B0
+    assert np.degrees(lat) == pytest.approx(7.0)
+    assert np.isnan(to_heliographic(1.1, 0.0, 0.0)[0])  # beyond the limb
+    x, y = np.random.default_rng(0).uniform(-0.6, 0.6, (2, 50))
+    X, Y, Z = to_disk(*to_heliographic(x, y, -4.0), -4.0)
+    np.testing.assert_allclose(X, x, atol=1e-12)
+    np.testing.assert_allclose(Y, y, atol=1e-12)
+    assert (Z > 0).all()
+    gx, gy = disk_coordinates(64)
+    cmd = central_meridian_distance(64, 3.0)
+    np.testing.assert_array_equal(np.isnan(cmd), gx**2 + gy**2 > 1)

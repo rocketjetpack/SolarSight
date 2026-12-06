@@ -1,0 +1,46 @@
+# One model for coronal holes, active regions and filaments, trained on every labelled cache
+# at once (solarsight.config.DataConfig with extra_caches). Four outputs:
+#   coronal_hole       SCSS-Net coronal-hole labels (scss_net_v2)
+#   coronal_hole_nssc  NSSC coronal-hole labels (nssc_v2): a different convention, so an
+#                      output of its own, as in data_scss_nssc_heads.yaml
+#   active_region      SCSS-Net active-region labels (scss_net_v2)
+#   filament           MAGFiLO filament labels, soft targets from the annotator votes
+#                      (magfilo_v2)
+# Each sample trains only the outputs its cache labels (per-output loss masks). The caches
+# normalise inputs identically (checked at load time) and use the same rotation of held-out
+# month blocks with 7-day buffers, so no test sample of one is trained on through another.
+#
+# Validation score = mean over the four (cache, output) pairs, each scored by its own metric
+# (configs/train_general.yaml: IoU for coronal holes and active regions, tolerant F1 for
+# filaments). metrics.json reports each cache under by_source.
+
+cache: data/processed/scss_net_v2
+extra_caches:
+  - cache: data/processed/nssc_v2
+    rename: {coronal_hole: coronal_hole_nssc}
+  - cache: data/processed/magfilo_v2
+
+image_size: 512
+features: [coronal_hole, coronal_hole_nssc, active_region, filament]
+
+# Filaments (see data_filament.yaml): soft targets from up to three annotators, and no loss
+# beyond 70 deg from the central meridian, where MAGFiLO annotators were told not to label.
+annotator_votes: mean
+label_max_cmd_deg: {filament: 70}
+
+# Input (15 channels): 7 EUV channels, the geometry channel mu, 7 availability planes.
+input_max_radius: 1.1
+fill_value: 0.0
+geometry_channel: true
+availability_planes: true
+loss_max_radius: 1.0
+
+channel_dropout: 0.3
+exclude_flagged_labels: false
+
+augmentation:
+  flip_horizontal: 0.5
+  flip_vertical: 0.5
+  rotation_degrees: 10
+  radius_scale_jitter: 0.02
+  channel_offset: 0.1

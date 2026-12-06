@@ -7,6 +7,12 @@ Run from the repository root:
     python scripts/train.py --name scssnet_ch_193 --features coronal_hole --wavelengths 193
     python scripts/train.py --name smoke --epochs 2 --limit 32       # quick check
     python scripts/train.py --name unet_7ch_scratch --resume         # continue from last.pt
+    python scripts/train.py --name ch_ft --features coronal_hole --init-from nssc_ch_s42 \
+        --learning-rate 1e-4                                          # fine-tune another run
+    python scripts/train.py --name scss_nssc_heads \
+        --data-config configs/data_scss_nssc_heads.yaml               # SCSS-Net + NSSC at once
+    python scripts/train.py --name filament_cldice --data-config configs/data_filament.yaml \
+        --train-config configs/train_filament.yaml --region-loss filament=cldice
 
 Each run writes runs/<name>/ (config, TensorBoard events, checkpoints, metrics.json).
 Watch training:   tensorboard --logdir runs        (VS Code forwards the port)
@@ -16,10 +22,12 @@ Compare runs:     python scripts/compare_runs.py
 import argparse
 from datetime import datetime
 from pathlib import Path
+from typing import get_args
 
 import yaml
 
-from solarsight.config import DataConfig, TrainConfig, load_config
+from solarsight.config import DataConfig, RegionLoss, TrainConfig, load_config
+from solarsight.models.unet import load_model_config
 from solarsight.training.trainer import train
 
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -42,9 +50,17 @@ parser.add_argument("--seed", type=int, help="random seed (default from the trai
 parser.add_argument("--grad-clip", type=float, help="clip the gradient norm to this")
 parser.add_argument("--num-workers", type=int, help="data-loader workers (fewer for shared runs)")
 parser.add_argument("--prefetch", type=int, help="batches prefetched per worker (RAM per batch)")
+parser.add_argument("--loss-weighting", choices=["pixels", "outputs"],
+                    help="how outputs share the loss: by their share of labels, or equally")
+parser.add_argument("--region-loss", nargs="+", metavar="OUTPUT=KIND",
+                    help="region term per output: dice, tolerant_dice or cldice "
+                         "(e.g. filament=cldice; unlisted outputs keep the config's)")
 parser.add_argument("--no-compile", action="store_true", help="don't torch.compile the model")
 parser.add_argument("--limit", type=int, help="use only the first N training samples")
 parser.add_argument("--no-eval", action="store_true", help="skip the final evaluation")
+parser.add_argument("--init-from", metavar="RUN",
+                    help="start from this run's best.pt (a name under the runs directory, or "
+                         "a path) instead of the encoder weights: fine-tuning")
 parser.add_argument("--resume", action="store_true",
                     help="continue runs/<name> from its last.pt with its own config.yaml; only "
                          "--num-workers, --prefetch, --no-compile and --no-eval may be given")
@@ -75,8 +91,7 @@ if args.resume:
 
 data_config = load_config(args.data_config, DataConfig)
 train_config = load_config(args.train_config, TrainConfig)
-with open(args.model_config, encoding="utf-8") as file:
-    model_config = yaml.safe_load(file)
+model_config = load_model_config(args.model_config)
 
 overrides = {}
 data_updates = {
@@ -87,8 +102,14 @@ train_updates = {
     "grad_accum_steps": args.grad_accum, "learning_rate": args.learning_rate,
     "compile_model": False if args.no_compile else None,
     "seed": args.seed, "grad_clip_norm": args.grad_clip, "num_workers": args.num_workers,
-    "prefetch_factor": args.prefetch,
+    "prefetch_factor": args.prefetch, "loss_weighting": args.loss_weighting,
 }
+if args.region_loss:
+    pairs = [item.split("=", 1) for item in args.region_loss]
+    if any(len(pair) != 2 or pair[1] not in get_args(RegionLoss) for pair in pairs):
+        parser.error(f"--region-loss takes OUTPUT=KIND pairs, KIND one of "
+                     f"{get_args(RegionLoss)}, e.g. filament=cldice")
+    train_updates["region_loss"] = {**train_config.region_loss, **dict(pairs)}
 data_updates = {k: v for k, v in data_updates.items() if v is not None}
 train_updates = {k: v for k, v in train_updates.items() if v is not None}
 data_config = data_config.model_copy(update=data_updates)
@@ -103,13 +124,24 @@ for key in ("encoder", "encoder_weights", "limit"):
     if getattr(args, key) is not None:
         overrides[key] = getattr(args, key)
 
+init_from = None
+if args.init_from:
+    init_from = Path(args.init_from)
+    if not (init_from / "best.pt").exists():
+        init_from = Path(train_config.runs_dir) / args.init_from
+    if not (init_from / "best.pt").exists():
+        parser.error(f"--init-from {args.init_from}: no best.pt there or under "
+                     f"{train_config.runs_dir}")
+    overrides["init_from"] = str(init_from)
+
 name = args.name or datetime.now().strftime("%Y%m%d_%H%M%S")
 result = train(
     name, data_config, model_config, train_config,
     limit=args.limit, run_final_evaluation=not args.no_eval, overrides=overrides,
+    init_from=init_from,
 )
 print(f"\nRun {result.run_dir}: best epoch {result.best_epoch} "
-      f"(validation {train_config.selection_metric} {result.best_score:.4f}) "
+      f"(validation {train_config.selection_name} {result.best_score:.4f}) "
       f"after {result.epochs_run} epochs")
 if not args.no_eval:
     print(f"Metrics: {result.run_dir / 'metrics.json'}   Compare: python scripts/compare_runs.py")

@@ -29,7 +29,6 @@ Stops before free disk (of the staging folder) falls under --min-free-gb.
 import argparse
 import json
 import shutil
-import threading
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
@@ -40,7 +39,7 @@ import pandas as pd
 
 from solarsight.data import helioviewer_archive as hva
 from solarsight.data.archive import nearest
-from solarsight.data.download import Downloader
+from solarsight.data.download import Downloader, per_thread
 from solarsight.data.helioviewer import build_session
 from solarsight.data.shards import ShardStore
 from solarsight.io import atomic_write
@@ -74,13 +73,7 @@ else:
     tolerance = pd.Timedelta(minutes=args.cadence / 2)
     tag = f"cadence{args.cadence:g}min"
 manifests = args.out / "manifests" / tag
-local = threading.local()
-
-
-def session():
-    if not hasattr(local, "session"):
-        local.session = build_session()
-    return local.session
+session = per_thread(build_session)  # one HTTP session per worker thread
 
 
 def targets_in(m0: pd.Timestamp, m1: pd.Timestamp) -> pd.DatetimeIndex:

@@ -20,7 +20,6 @@ import json
 from pathlib import Path
 
 import astropy.units as u
-import cv2
 import numpy as np
 import pandas as pd
 import torch
@@ -31,8 +30,14 @@ from solarsight.analysis.diagnostics import load_run
 from solarsight.config import DataConfig
 from solarsight.data.dataset import ScssNetDataset
 from solarsight.models.filaments import FilamentObservation
-from solarsight.preprocessing.geometry import central_meridian_distance, radius_grid
+from solarsight.preprocessing.geometry import (
+    central_meridian_distance,
+    radius_grid,
+    to_disk,
+    to_heliographic,
+)
 from solarsight.preprocessing.labels import rasterize
+from solarsight.training.metrics import tolerant_counts, tolerant_f1
 
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 parser.add_argument("--runs", nargs="+", default=["runs/filament_unet_scratch_1024",
@@ -51,7 +56,6 @@ runs = [load_run(r, device=device) for r in args.runs]
 size = runs[0].data_config.image_size
 thr = float(np.mean([r.thresholds["filament"] for r in runs]))
 tol = 2 if size == 1024 else 1
-kernel = np.ones((2 * tol + 1, 2 * tol + 1), np.uint8)
 
 
 def b0_deg(t) -> float:
@@ -61,21 +65,12 @@ def b0_deg(t) -> float:
 def rotate(poly: np.ndarray, b0_from: float, b0_to: float, hours: float):
     """Disk-normalised polygon (x west, y south) at one time -> at another; None if any vertex
     ends up behind the limb or starts off the disk."""
-    x, y = poly[:, 0], -poly[:, 1]
-    z2 = 1 - x**2 - y**2
-    if np.any(z2 < 0):
+    lat, lon = to_heliographic(poly[:, 0], -poly[:, 1], b0_from)  # y south -> north
+    if np.isnan(lat).any():  # a vertex off the disk
         return None
-    z = np.sqrt(z2)
-    b = np.radians(b0_from)
-    lat = np.arcsin(np.clip(y * np.cos(b) + z * np.sin(b), -1, 1))
-    lon = np.arctan2(x, z * np.cos(b) - y * np.sin(b))
     dlon = differential_rotation(hours * u.hour, np.degrees(lat) * u.deg, model="howard",
                                  frame_time="synodic").to_value("rad")
-    lon = lon + dlon
-    b = np.radians(b0_to)
-    X = np.cos(lat) * np.sin(lon)
-    Y = np.sin(lat) * np.cos(b) - np.cos(lat) * np.cos(lon) * np.sin(b)
-    Z = np.sin(lat) * np.sin(b) + np.cos(lat) * np.cos(lon) * np.cos(b)
+    X, Y, Z = to_disk(lat, lon + dlon, b0_to)
     if np.any(Z <= 0):
         return None
     return np.column_stack([X, -Y])
@@ -104,15 +99,11 @@ def ensemble(dataset: ScssNetDataset, position: int) -> np.ndarray:
 
 def scores(pred: np.ndarray, label: np.ndarray, region: np.ndarray) -> dict:
     p, t = pred & region, label & region
-    near_t = cv2.dilate(t.astype(np.uint8), kernel).astype(bool)
-    near_p = cv2.dilate(p.astype(np.uint8), kernel).astype(bool)
-    rp = (p & near_t).sum() / p.sum() if p.sum() else np.nan
-    rr = (t & near_p).sum() / t.sum() if t.sum() else np.nan
-    f1 = 2 * rp * rr / (rp + rr) if (rp + rr) > 0 else 0.0
+    counts = tolerant_counts(p, t, tol)
     union = (p | t).sum()
-    return {"precision": float(rp), "recall": float(rr), "f1": float(f1),
+    return {**tolerant_f1(counts),
             "iou": float((p & t).sum() / union) if union else np.nan,
-            "label_px": int(t.sum()), "pred_px": int(p.sum())}
+            "label_px": int(counts[3]), "pred_px": int(counts[1])}
 
 
 base = DataConfig.model_validate(json.loads(runs[0].data_config.model_dump_json()))

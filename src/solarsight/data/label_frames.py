@@ -20,28 +20,25 @@ same worker in sequence, so two workers never write the same frame.
 
 from __future__ import annotations
 
-import os
 import statistics
 import sys
-import threading
-import time
-import warnings
 from collections import defaultdict
 from collections.abc import Callable, Sequence
-from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
-from solarsight.data.daily_frames import SweepStats, fetch_one
+from solarsight.data.daily_frames import fetch_one
+from solarsight.data.fetching import (
+    SweepStats,
+    drop_incomplete_final_line,
+    is_complete,
+    load_latest,
+    run_fetches,
+    run_lock,
+)
 from solarsight.data.frame_store import FrameStore
 from solarsight.data.helioviewer import HelioviewerClient
-from solarsight.data.scss_net_images import (
-    MAX_CONSECUTIVE_FAILURES,
-    RunAborted,
-    _drop_incomplete_final_line,
-    _run_lock,
-)
 from solarsight.models.frames import LabelFrameRecord
 from solarsight.models.helioviewer import AIA_SOURCE_IDS
 
@@ -78,33 +75,7 @@ def _record_key(record: LabelFrameRecord) -> LabelKey:
 
 def load_label_manifest(path: str | Path) -> dict[LabelKey, LabelFrameRecord]:
     """The latest record for each (label_dataset, label_file, wavelength)."""
-    path = Path(path)
-    if not path.exists():
-        return {}
-    lines = path.read_text(encoding="utf-8").splitlines()
-    latest: dict[LabelKey, LabelFrameRecord] = {}
-    for number, line in enumerate(lines, start=1):
-        if not line.strip():
-            continue
-        try:
-            record = LabelFrameRecord.model_validate_json(line)
-        except ValueError as exc:
-            if number == len(lines):
-                warnings.warn(f"{path}:{number}: ignoring incomplete final line", stacklevel=2)
-                continue
-            raise ValueError(f"{path}:{number}: invalid manifest record: {exc}") from exc
-        latest[_record_key(record)] = record
-    return latest
-
-
-def _is_complete(previous: LabelFrameRecord | None, store: FrameStore,
-                 retry_failed: bool) -> bool:
-    if previous is None:
-        return False
-    if previous.status == "stored":
-        frame = store.load(previous.frame)
-        return frame is not None and frame.sha256 == previous.sha256
-    return previous.error_type == "time_offset" and not retry_failed
+    return load_latest(path, LabelFrameRecord, _record_key, stacklevel=3)
 
 
 def fetch_for_label(request: LabelRequest, wavelength: int, client: HelioviewerClient,
@@ -158,13 +129,13 @@ def fetch_label_frames(
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     stats = SweepStats()
 
-    with _run_lock(manifest_path.with_suffix(".lock")):
-        _drop_incomplete_final_line(manifest_path)
+    with run_lock(manifest_path.with_suffix(".lock")):
+        drop_incomplete_final_line(manifest_path)
         latest = load_label_manifest(manifest_path)
         pending_items = []
         for request in requests:
             pending = [w for w in wavelengths
-                       if not _is_complete(latest.get(request.key(w)), store, retry_failed)]
+                       if not is_complete(latest.get(request.key(w)), store, retry_failed)]
             stats.skipped += len(wavelengths) - len(pending)
             if pending:
                 pending_items.append((request, pending))
@@ -173,50 +144,13 @@ def fetch_label_frames(
               f"to do ({len(todo)} work items), {stats.skipped} frames already complete",
               file=log, flush=True)
 
-        local = threading.local()
-
-        def work(cluster):
-            if not hasattr(local, "client"):
-                local.client = client_factory()
-            return [fetch_for_label(request, w, local.client, store, tolerance)
+        def work(cluster, client):
+            return [fetch_for_label(request, w, client, store, tolerance)
                     for request, pending in cluster for w in pending]
 
-        consecutive = 0
-        done = 0
-        with open(manifest_path, "ab") as manifest, \
-                ThreadPoolExecutor(max_workers=max(1, workers)) as pool:
-            for results in pool.map(work, todo):
-                for record, outcome, size in results:
-                    manifest.write(record.model_dump_json().encode("utf-8") + b"\n")
-                    if outcome == "downloaded":
-                        stats.downloaded += 1
-                        stats.bytes += size
-                    elif outcome == "reused":
-                        stats.reused += 1
-                    else:
-                        stats.failed += 1
-                        stats.no_frame += record.error_type == "time_offset"
-                    if outcome == "failed" and (record.error_type == "network"
-                                                or (record.status_code or 0) >= 500):
-                        consecutive += 1
-                    elif outcome != "failed":
-                        consecutive = 0
-                manifest.flush()
-                os.fsync(manifest.fileno())
-                done += 1
-                if consecutive >= MAX_CONSECUTIVE_FAILURES:
-                    pool.shutdown(wait=False, cancel_futures=True)
-                    raise RunAborted(f"{consecutive} consecutive network/server failures; "
-                                     f"last: {record.error_endpoint}: {record.error_message}")
-                if done % log_every == 0 or done == len(todo):
-                    elapsed = time.monotonic() - stats.started
-                    rate = done / elapsed if elapsed else 0
-                    eta = (len(todo) - done) / rate / 60 if rate else float("nan")
-                    print(f"[labels] {done}/{len(todo)} items (now {record.label_file}): "
-                          f"downloaded {stats.downloaded} ({stats.bytes / 1e9:.2f} GB), "
-                          f"reused {stats.reused}, failed {stats.failed} "
-                          f"(no frame {stats.no_frame}); {rate * 60:.1f} items/min, "
-                          f"ETA {eta:.0f} min", file=log, flush=True)
+        run_fetches(todo, work, client_factory, manifest_path, stats, workers=workers, log=log,
+                    log_every=log_every, tag="labels", unit="items",
+                    describe=lambda cluster, results: results[-1][0].label_file)
     return stats
 
 

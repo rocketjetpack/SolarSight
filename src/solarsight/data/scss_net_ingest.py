@@ -11,15 +11,16 @@ archives and converts them into validated SolarSight annotation models.
 The original SCSS-Net files are never modified.
 """
 
+import math
+import re
 from collections.abc import Iterator
 from dataclasses import dataclass
-from datetime import datetime, timezone
-import math
+from datetime import UTC, datetime
 from pathlib import Path, PurePosixPath
-from pydantic import ValidationError
-import re
 from typing import Literal
 from zipfile import BadZipFile, ZipFile
+
+from pydantic import ValidationError
 
 from solarsight.models.annotations import (
     AnnotationPolygon,
@@ -27,7 +28,7 @@ from solarsight.models.annotations import (
     ImageGeometry,
     SolarAnnotation,
     SolarObservation,
-    SourceMetadata
+    SourceMetadata,
 )
 
 # SCSS-Net provides coordinates for polygons assuming a 4096x4096 pixel image.
@@ -235,9 +236,9 @@ def _build_solar_annotation(
     # SCSS-Net timestamps are naive datetimes. We interpret them as UTC,
     # consistent with the timestamps used for the AIA observations.
     if timestamp.tzinfo is None:
-        timestamp = timestamp.replace(tzinfo=timezone.utc)
+        timestamp = timestamp.replace(tzinfo=UTC)
     else:
-        timestamp = timestamp.astimezone(timezone.utc)
+        timestamp = timestamp.astimezone(UTC)
 
     return SolarAnnotation(
         source=SourceMetadata(
@@ -335,7 +336,7 @@ def iter_scss_net_annotations(
                 try:
                     member_path = PurePosixPath(member)
 
-                    if member_path.parent != PurePosixPath(dataset.member_directory):
+                    if member_path.parent != expected_directory:
                         raise ValueError(
                             f"Unexpected annotation path: {member!r}"
                         )

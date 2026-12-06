@@ -3,9 +3,9 @@ from dataclasses import asdict
 from pathlib import Path
 
 from solarsight.data.scss_net_ingest import (
+    IngestionIssue,
     get_scss_net_dataset_spec,
     iter_scss_net_annotations,
-    IngestionIssue,
 )
 
 for archive_type in ("ar", "ch"):

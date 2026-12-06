@@ -50,12 +50,6 @@ class Sample(SolarSightModel):
                 return frame
         raise KeyError(wavelength)
 
-    def label_for(self, feature_type: str) -> SampleLabel | None:
-        for label in self.labels:
-            if label.feature_type == feature_type:
-                return label
-        return None
-
 
 def sample_id_for(annotation: SolarAnnotation) -> str:
     t = annotation.observation.timestamp.astimezone(UTC)

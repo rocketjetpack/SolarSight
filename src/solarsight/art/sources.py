@@ -45,6 +45,7 @@ from solarsight.preprocessing.geometry import (
     DiskGeometry,
     canonical_center,
     canonical_radius,
+    radius_grid,
     registration_affine,
 )
 from solarsight.preprocessing.intensity import bytes_to_dn_per_s, relative_log
@@ -112,17 +113,24 @@ class Frame:
         """Disk-normalised polygon vertices -> (N, 2) pixel (column, row) in this frame."""
         return apply_affine(self.pixel_from_disk, polygon)
 
+    def _canonical(self) -> bool:
+        h, w = self.data.shape
+        return h == w and np.array_equal(self.pixel_from_disk, disk_to_canonical(h))
+
     def radius(self) -> np.ndarray:
         """Distance from disk centre in solar radii for every pixel."""
-        inverse = cv2.invertAffineTransform(self.pixel_from_disk)
         h, w = self.data.shape
+        if self._canonical():  # the cached canonical grid (the same values)
+            return radius_grid(h).copy()
+        inverse = cv2.invertAffineTransform(self.pixel_from_disk)
         yy, xx = np.mgrid[0:h, 0:w]
         x = inverse[0, 0] * xx + inverse[0, 1] * yy + inverse[0, 2]
         y = inverse[1, 0] * xx + inverse[1, 1] * yy + inverse[1, 2]
         return np.hypot(x, y).astype(np.float32)
 
     def on_disk(self, max_radius: float = 1.0) -> np.ndarray:
-        return self.radius() <= max_radius
+        r = radius_grid(self.data.shape[0]) if self._canonical() else self.radius()
+        return r <= max_radius
 
     def provenance(self) -> dict:
         """JSON-able description of where this frame came from and how it was converted.
@@ -265,21 +273,24 @@ class SolarArchive:
             return _BYTES.copy()
         row = self.row(sample_id)
         level = float(row[f"level_{wavelength}"])
+        scaling = CacheReader.scaling(row, wavelength)  # early files have their own
         harmonization = None
-        if level == 1.0 and self.reader.harmonization.get(wavelength) is not None:
+        if (scaling is None and level == 1.0
+                and self.reader.harmonization.get(wavelength) is not None):
             harmonization = np.asarray(self.reader.harmonization[wavelength], dtype=np.float64)
         if unit == "dn_per_s":
             b = _BYTES if harmonization is None else harmonization
-            return bytes_to_dn_per_s(b, wavelength)
+            return bytes_to_dn_per_s(b, wavelength, scaling)
         if unit == "intensity":
             from solarsight.art.extremes import intensity_table
 
             return intensity_table(wavelength, harmonization,
-                                   self.degradation(wavelength, pd.Timestamp(row["time"])))
+                                   self.degradation(wavelength, pd.Timestamp(row["time"])),
+                                   scaling)
         median = float(row[f"median_byte_{wavelength}"])
         if not np.isfinite(median):
             raise ValueError(f"{sample_id} {wavelength} Å: no on-disk median (channel missing)")
-        return relative_log(wavelength, median, harmonization)
+        return relative_log(wavelength, median, harmonization, scaling)
 
     # -- frames
 

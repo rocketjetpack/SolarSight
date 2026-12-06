@@ -22,6 +22,7 @@ from pathlib import Path
 
 import numpy as np
 
+from solarsight.data.fetching import stored_records
 from solarsight.data.magfilo import (
     convert_with_image,
     group_by_file,
@@ -32,6 +33,7 @@ from solarsight.data.magfilo import (
 from solarsight.models.filaments import AiaAlignment
 
 SRC = Path("data/sources/magfilo")
+GONG_MANIFEST = Path("data/manifests/magfilo_gong.jsonl")
 OUT = Path("data/annotations/filaments/magfilo")
 REPORT = Path("data/annotations/filaments/magfilo_report.json")
 ALIGNMENT = Path("data/annotations/filaments/magfilo_alignment.json")
@@ -65,11 +67,7 @@ if __name__ == "__main__":
         print(f"applying AIA alignment: scale {meta['alignment'].scale}, "
               f"rotation {meta['alignment'].rotation_deg} deg", flush=True)
     files = group_by_file(load_coco(SRC / "magfilo_2024_v1.0.json"))
-    recs = {}
-    for line in Path("data/manifests/magfilo_gong.jsonl").read_text().splitlines():
-        r = json.loads(line)
-        if r["status"] == "stored":
-            recs[r["file_name"]] = r
+    recs = stored_records(GONG_MANIFEST)
     tasks = [(n, e, recs[n], meta) for n, e in sorted(files.items()) if n in recs]
     missing = sorted(set(files) - set(recs))
     with mp.get_context("fork").Pool(16) as pool:

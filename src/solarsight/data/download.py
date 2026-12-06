@@ -22,11 +22,27 @@ from collections.abc import Callable, Iterable
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import TypeVar
 
 from solarsight.io import fsync_directory
 
 CHUNK_BYTES = 256 * 1024
 PART_SUFFIX = ".part"
+
+T = TypeVar("T")
+
+
+def per_thread(factory: Callable[[], T]) -> Callable[[], T]:
+    """A getter returning one ``factory()`` object per thread, made on the thread's first call
+    (e.g. one HTTP session per worker: ``session = per_thread(build_session)``)."""
+    local = threading.local()
+
+    def get() -> T:
+        if not hasattr(local, "value"):
+            local.value = factory()
+        return local.value
+
+    return get
 
 
 class RateLimiter:
@@ -111,12 +127,7 @@ class Downloader:
         self.chunk_bytes = chunk_bytes
         self.progress = progress
         self.progress_every = progress_every
-        self._local = threading.local()
-
-    def _session(self):
-        if not hasattr(self._local, "session"):
-            self._local.session = self.session_factory()
-        return self._local.session
+        self._session = per_thread(lambda: self.session_factory())
 
     def _once(self, item: DownloadItem) -> int:
         part = item.path.with_name(f".{item.path.name}{PART_SUFFIX}")

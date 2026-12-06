@@ -40,7 +40,13 @@ from sunpy.coordinates import sun
 
 from solarsight.analysis.diagnostics import ensemble, load_run
 from solarsight.data.dataset import ScssNetDataset
-from solarsight.preprocessing.geometry import canonical_center, canonical_radius
+from solarsight.preprocessing.geometry import (
+    canonical_center,
+    canonical_radius,
+    disk_coordinates,
+    to_heliographic,
+)
+from solarsight.training.metrics import tolerant_counts, tolerant_f1
 
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 parser.add_argument("--runs", nargs="+", default=["runs/filament_unet_scratch_1024",
@@ -97,18 +103,10 @@ def probabilities(x: torch.Tensor, transform=None) -> np.ndarray:
 
 
 def counts(pred: np.ndarray, label: np.ndarray, region: np.ndarray) -> np.ndarray:
-    p, t = pred & region, label & region
-    near_t = cv2.dilate(t.astype(np.uint8), kernel).astype(bool)
-    near_p = cv2.dilate(p.astype(np.uint8), kernel).astype(bool)
-    return np.array([(p & near_t).sum(), p.sum(), (t & near_p).sum(), t.sum()], np.float64)
+    return tolerant_counts(pred, label, TOL, region)
 
 
-def f1(c: np.ndarray) -> dict:
-    precision = c[0] / c[1] if c[1] else np.nan
-    recall = c[2] / c[3] if c[3] else np.nan
-    return {"precision": float(precision), "recall": float(recall),
-            "f1": float(2 * precision * recall / (precision + recall))
-            if precision + recall > 0 else 0.0}
+f1 = tolerant_f1  # pooled counts -> precision, recall, F1
 
 
 def score(transform) -> dict:
@@ -139,14 +137,13 @@ for c, w in enumerate(WAVES):
 # --- 2. skill by latitude -----------------------------------------------------------------
 c0, r0 = canonical_center(size), canonical_radius(size)
 yy, xx = np.mgrid[0:size, 0:size]
-X, Y = (xx - c0) / r0, -(yy - c0) / r0
-Z = np.sqrt(np.clip(1 - X**2 - Y**2, 0, None))
+X, Y = disk_coordinates(size)  # west, north (solar radii)
 bands = np.arange(0, 91, 15)
 band_counts = np.zeros((len(bands) - 1, 4))
 times = ds.reader.samples.iloc[ds.indices]["time"].to_numpy()
 for k, (p, t, r) in enumerate(zip(base_probs, labels, regions)):
-    b0 = np.radians(float(sun.B0(pd.Timestamp(times[k]).to_pydatetime()).to_value("deg")))
-    lat = np.abs(np.degrees(np.arcsin(np.clip(Y * np.cos(b0) + Z * np.sin(b0), -1, 1))))
+    b0 = float(sun.B0(pd.Timestamp(times[k]).to_pydatetime()).to_value("deg"))
+    lat = np.abs(np.degrees(to_heliographic(X, Y, b0)[0]))  # NaN off the disk (not counted)
     pred = (p >= thr) & r
     lab = t & r
     near_t = cv2.dilate(lab.astype(np.uint8), kernel).astype(bool)
@@ -207,8 +204,8 @@ def square(cx, cy, side=120):
 places = []
 order = rng.permutation([k for k in range(len(ds)) if labels[k].any()])[: args.probe_frames]
 for k in order:
-    b0 = np.radians(float(sun.B0(pd.Timestamp(times[k]).to_pydatetime()).to_value("deg")))
-    lon = np.degrees(np.arctan2(X, Z * np.cos(b0) - Y * np.sin(b0)))
+    b0 = float(sun.B0(pd.Timestamp(times[k]).to_pydatetime()).to_value("deg"))
+    lon = np.degrees(to_heliographic(X, Y, b0)[1])
     busy = cv2.dilate(((base_probs[k] >= 0.1) | labels[k]).astype(np.uint8),
                       np.ones((81, 81), np.uint8)) > 0
     ok = (np.abs(lon) <= 50) & (np.hypot(X, Y) <= 0.8) & ~busy & regions[k]

@@ -1,0 +1,31 @@
+# Dataset loader settings for the NSSC coronal-hole cache (solarsight.config.DataConfig).
+# Built by scripts/build_nssc_cache.py from configs/nssc_cache.yaml; splits are stored in it.
+# Everything except the cache and the feature list matches configs/data.yaml, so a model
+# trained here sees the same inputs as the CH/AR models.
+
+cache: data/processed/nssc_v2
+
+# Training resolution; the cache is 1024 and is area-downsampled at load time.
+image_size: 512
+
+# NSSC labels coronal holes only.
+features: [coronal_hole]
+
+# Input (15 channels): 7 EUV channels (94, 131, 171, 193, 211, 304, 335), each
+# log10(DN/s / the frame's on-disk median), clipped and z-scored with training statistics;
+# a geometry channel mu = cos(angle from disk centre); 7 channel-availability planes.
+input_max_radius: 1.1     # keep off-limb data out to 1.1 R_sun (CHRONNOS)
+fill_value: 0.0           # beyond that, and for missing/dropped channels
+geometry_channel: true
+availability_planes: true
+loss_max_radius: 1.0      # loss and evaluation on the solar disk only
+
+channel_dropout: 0.3      # per channel, training only; at least one channel kept
+exclude_flagged_labels: false
+
+augmentation:
+  flip_horizontal: 0.5
+  flip_vertical: 0.5
+  rotation_degrees: 10    # about disk centre; no 90-degree rotations (keeps latitude cues)
+  radius_scale_jitter: 0.02
+  channel_offset: 0.1     # per-channel offset in z-score units (residual calibration error)

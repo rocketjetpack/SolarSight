@@ -35,16 +35,17 @@ DEGRADATION_TABLE = (Path(__file__).resolve().parents[3] / "data" / "calibration
 
 
 def intensity_table(wavelength: int, harmonization: np.ndarray | None,
-                    degradation: float) -> np.ndarray:
+                    degradation: float, scaling=None) -> np.ndarray:
     """256-entry float64 table: Helioviewer byte -> log10(DN/s / degradation).
 
     ``degradation`` is the aiapy factor for the frame's date (1 at launch, falling as the
     detector ages); dividing by it puts every date on the same brightness scale.
-    ``harmonization`` maps level-1.0 bytes onto level-1.5 bytes, as in the caches.
+    ``harmonization`` maps level-1.0 bytes onto level-1.5 bytes, as in the caches;
+    ``scaling`` is the frame's own byte scaling (early files; see intensity.frame_scaling).
     """
     b = np.arange(256, dtype=np.float64) if harmonization is None else np.asarray(
         harmonization, dtype=np.float64)
-    return np.log10(bytes_to_dn_per_s(b, wavelength) / float(degradation))
+    return np.log10(bytes_to_dn_per_s(b, wavelength, scaling) / float(degradation))
 
 
 @dataclass
@@ -148,3 +149,14 @@ def degradation_factors(wavelength: int, times: list[datetime],
 
     model = DegradationModel(table_path, calibration_version)
     return np.array([model.factor(wavelength, t) for t in times], dtype=np.float64)
+
+
+def degradation_by_day(wavelength: int, start, end, pad_days: int = 2) -> dict:
+    """{day: aiapy degradation factor} for every day from ``start`` to ``end`` (pandas
+    Timestamps; keys are their midnights, in their timezone), ``pad_days`` either side: look
+    up a frame's factor with ``table[time.normalize()]``."""
+    import pandas as pd
+
+    pad = pd.Timedelta(days=pad_days)
+    days = pd.date_range(start.normalize() - pad, end.normalize() + pad)
+    return dict(zip(days, degradation_factors(wavelength, [d.to_pydatetime() for d in days])))

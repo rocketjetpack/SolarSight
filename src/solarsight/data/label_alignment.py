@@ -19,7 +19,7 @@ from collections.abc import Sequence
 import numpy as np
 from scipy.ndimage import gaussian_filter
 
-from solarsight.preprocessing.geometry import radius_grid
+from solarsight.preprocessing.geometry import radius_grid, transform_points
 from solarsight.preprocessing.labels import rasterize
 
 FLAT_SIGMA_FRACTION = 25 / 1024  # background smoothing, as a fraction of the grid size
@@ -40,8 +40,7 @@ def flatten(image: np.ndarray, disk_radius: float = DISK_RADIUS) -> np.ndarray:
 
 def transformed(polygons: Sequence[np.ndarray], matrix: np.ndarray) -> list[list]:
     """Apply a 2x3 disk-normalised affine to each polygon."""
-    return [(np.asarray(p, dtype=np.float64) @ matrix[:, :2].T + matrix[:, 2]).tolist()
-            for p in polygons]
+    return [transform_points(matrix, p).tolist() for p in polygons]
 
 
 def enclosed_mean(flat: np.ndarray, polygons: Sequence[np.ndarray], matrix: np.ndarray,

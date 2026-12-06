@@ -17,12 +17,12 @@ import json
 from datetime import UTC, datetime
 from pathlib import Path
 
-import requests
+from solarsight.data.helioviewer import build_session
+from solarsight.io import atomic_write
 
 DOI = "doi:10.7910/DVN/J6JNVK"
 API = "https://dataverse.harvard.edu/api"
 OUT = Path("data/sources/magfilo")
-HEADERS = {"User-Agent": "SolarSight/0.1.0"}
 
 
 def checksum(path: Path, algorithm: str) -> str:
@@ -34,8 +34,8 @@ def checksum(path: Path, algorithm: str) -> str:
 
 
 OUT.mkdir(parents=True, exist_ok=True)
-meta = requests.get(f"{API}/datasets/:persistentId/", params={"persistentId": DOI},
-                    headers=HEADERS, timeout=60)
+session = build_session()  # retries connection failures and 429/502/503/504 with backoff
+meta = session.get(f"{API}/datasets/:persistentId/", params={"persistentId": DOI}, timeout=60)
 meta.raise_for_status()
 version = meta.json()["data"]["latestVersion"]
 records = []
@@ -49,14 +49,10 @@ for entry in version["files"]:
         print("present, checksum ok:", name)
     else:
         print("downloading", name, df.get("filesize"), "bytes")
-        with requests.get(f"{API}/access/datafile/{file_id}", headers=HEADERS, stream=True,
-                          timeout=(10, 300)) as r:
+        with session.get(f"{API}/access/datafile/{file_id}", stream=True,
+                         timeout=(10, 300)) as r:
             r.raise_for_status()
-            tmp = target.with_name(f".{name}.part")
-            with open(tmp, "wb") as f:
-                for chunk in r.iter_content(1 << 20):
-                    f.write(chunk)
-            tmp.replace(target)
+            atomic_write(target, r.content)  # temporary file, fsync, rename
     actual = checksum(target, algo)
     if expected and actual != expected:
         raise SystemExit(f"{name}: {algo} {actual} != published {expected}")

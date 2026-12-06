@@ -34,7 +34,6 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import cv2
-import imageio_ffmpeg
 import numpy as np
 import pandas as pd
 
@@ -44,39 +43,28 @@ import outlines as ol  # noqa: E402
 from derotate import Disk, b0_deg, rotation_deg, to_disk  # noqa: E402
 from scipy.ndimage import distance_transform_edt, map_coordinates  # noqa: E402
 
-from solarsight.art import review  # noqa: E402
-from solarsight.art.extremes import degradation_factors  # noqa: E402
+from solarsight.art import animate, review  # noqa: E402
+from solarsight.art.export import quantize  # noqa: E402
+from solarsight.art.extremes import degradation_by_day  # noqa: E402
 from solarsight.art.studio import Studio  # noqa: E402
 
 RULES = {171: (-0.24, 0.01, 1.4), 193: (0.0, 0.06, 1.5), 304: (-0.25, 0.11, 1.4)}
-parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-parser.add_argument("--start", required=True)
-parser.add_argument("--end", required=True)
-parser.add_argument("--name", required=True)
-parser.add_argument("--clock", default="30fps-30s", help="stack directory under --root")
-parser.add_argument("--root", type=Path, default=Path("data/processed/rotation"))
-parser.add_argument("--tone-start")
-parser.add_argument("--tone-end")
-parser.add_argument("--tones-from", type=Path, help="run.json whose tones to reuse")
-parser.add_argument("--no-band", action="store_true", help="no unrolled strip in the top band")
-parser.add_argument("--workers", type=int, default=24)
-parser.add_argument("--crf", type=int, default=16)
-parser.add_argument("--detail", default="", help="local detail per channel, e.g. "
-                    "'171=0.3,193=0.3,304=0.2' (default none)")
-parser.add_argument("--tape-start", help="where the unrolled strip begins (default --start; "
-                    "earlier gives a test segment the full film's history)")
-args = parser.parse_args()
-
-CLOCK = json.loads((args.root / args.clock / "clock.json").read_text())
-EPOCH = pd.Timestamp(CLOCK["epoch"])
-DT = pd.Timedelta(minutes=CLOCK["dt_minutes"])
-FPS = CLOCK["fps"]
-START, END = pd.Timestamp(args.start, tz="UTC"), pd.Timestamp(args.end, tz="UTC")
-TAPE_START = pd.Timestamp(args.tape_start, tz="UTC") if args.tape_start else START
-DETAIL = {int(a): float(b) for a, b in (x.split("=") for x in args.detail.split(",") if x)}
 PANELS = look.TRIPTYCH
 WLS = sorted({look.VERSIONS[p][0] for p in PANELS})
 SIZE = 1024
+ROOT = Path("data/processed/rotation")
+# The film's state, set by configure() / setup() in the parent before the workers fork (they
+# read it): clock, span, options, then the data.
+CLOCK_DIR: Path = ROOT / "30fps-30s"
+CLOCK: dict = {}
+EPOCH: pd.Timestamp | None = None
+DT: pd.Timedelta | None = None
+FPS: float | None = None
+START: pd.Timestamp | None = None
+END: pd.Timestamp | None = None
+TAPE_START: pd.Timestamp | None = None
+DETAIL: dict[int, float] = {}
+BAND = True  # the unrolled strip in the top band
 STACKS: dict[int, dict[int, tuple[np.ndarray, int]]] = {}  # wl -> k -> (stack, row)
 INDEX: dict[int, pd.DataFrame] = {}
 TONES, DEG = {}, {}
@@ -85,12 +73,62 @@ PREDICTIONS: list = []
 TAPE: dict = {}  # the unrolled strip: image, labels, title
 
 
+def configure(start, end, *, clock: str = "30fps-30s", root: Path = ROOT, tape_start=None,
+              detail: dict[int, float] | None = None, band: bool = True) -> None:
+    """The film's clock (``<root>/<clock>/clock.json``), span [start, end) (UTC), where the
+    unrolled strip begins (default ``start``), local detail per channel, and whether the
+    strip is drawn."""
+    global CLOCK_DIR, CLOCK, EPOCH, DT, FPS, START, END, TAPE_START, BAND
+    CLOCK_DIR = Path(root) / clock
+    CLOCK = json.loads((CLOCK_DIR / "clock.json").read_text())
+    EPOCH = pd.Timestamp(CLOCK["epoch"])
+    DT = pd.Timedelta(minutes=CLOCK["dt_minutes"])
+    FPS = CLOCK["fps"]
+    START, END = pd.Timestamp(start, tz="UTC"), pd.Timestamp(end, tz="UTC")
+    TAPE_START = pd.Timestamp(tape_start, tz="UTC") if tape_start else START
+    DETAIL.clear()
+    DETAIL.update(detail or {})
+    BAND = band
+
+
+def setup(start, end, *, clock: str = "30fps-30s", root: Path = ROOT, tape_start=None,
+          detail: dict[int, float] | None = None, band: bool = True, tones_from=None,
+          tone_start=None, tone_end=None, workers: int = 24) -> None:
+    """Everything a frame needs: ``configure``, the stacks, degradation, tones (from
+    ``tones_from``, a run.json, else from the stacks over [tone_start, tone_end), default the
+    span), captions, the outline fields (cached under ``<root>/fields``) and the strip."""
+    global CAPTIONS
+    configure(start, end, clock=clock, root=root, tape_start=tape_start, detail=detail,
+              band=band)
+    for state in (STACKS, INDEX, TONES, DEG, TAPE):
+        state.clear()
+    PREDICTIONS.clear()
+    load_stacks()
+    # the strip's history and the tone sample read back this far
+    first = min(START, TAPE_START, pd.Timestamp(tone_start, tz="UTC") if tone_start else START)
+    for wl in WLS:
+        DEG[wl] = degradation_by_day(wl, first, END)
+    if tones_from:
+        TONES.update({int(wl): tuple(v) for wl, v in
+                      json.loads(Path(tones_from).read_text())["params"]["tones"].items()})
+    else:
+        TONES.update(tones(tone_start, tone_end))
+    CAPTIONS = look.captions([look.VERSIONS[p] for p in PANELS])
+    PREDICTIONS.extend(ol.load(TAPE_START, END, field_cache=Path(root) / "fields",
+                               workers=workers))
+    if BAND:
+        started = time.time()
+        build_tape(workers)
+        print(f"tape: {TAPE['image'].shape[1]} columns in {time.time() - started:.0f} s",
+              flush=True)
+
+
 def load_stacks() -> None:
     for wl in WLS:
         rows, refs = [], {}
         for p in pd.period_range(TAPE_START.tz_localize(None), END.tz_localize(None) -
                                  pd.Timedelta(seconds=1), freq="M"):
-            base = args.root / args.clock / str(wl) / f"{p:%Y-%m}"
+            base = CLOCK_DIR / str(wl) / f"{p:%Y-%m}"
             if not base.with_suffix(".parquet").exists():
                 raise SystemExit(f"no stack for {wl} {p:%Y-%m}: run stack.py first")
             index = pd.read_parquet(base.with_suffix(".parquet"))
@@ -122,9 +160,9 @@ def log_intensity(wl: int, k: int) -> tuple[np.ndarray, Disk, int]:
     return v, Disk(SIZE, float(meta["cx"]), float(meta["cy"]), float(meta["radius"])), used
 
 
-def tones() -> dict[int, tuple[float, float, float]]:
-    t0 = pd.Timestamp(args.tone_start, tz="UTC") if args.tone_start else START
-    t1 = pd.Timestamp(args.tone_end, tz="UTC") if args.tone_end else END
+def tones(tone_start=None, tone_end=None) -> dict[int, tuple[float, float, float]]:
+    t0 = pd.Timestamp(tone_start, tz="UTC") if tone_start else START
+    t1 = pd.Timestamp(tone_end, tz="UTC") if tone_end else END
     out = {}
     for wl in WLS:
         ks = [k for k in INDEX[wl].index
@@ -166,7 +204,7 @@ def tape_chunk(qs) -> tuple[list[int], np.ndarray, np.ndarray]:
     return list(qs), grey, masks
 
 
-def build_tape() -> None:
+def build_tape(workers: int = 24) -> None:
     days = (END - TAPE_START).total_seconds() / 86400
     n = int(np.ceil(days * look.UNROLL_PX_DAY))
     cols = n + look.UNROLL_W + 2  # beyond the tape's start: empty
@@ -174,7 +212,7 @@ def build_tape() -> None:
     grey = np.zeros((lat_n, cols), np.float32)
     masks = np.zeros((len(look.TL_ORDER), lat_n, cols), bool)
     chunks = [range(a, min(a + 64, n)) for a in range(0, n, 64)]
-    with ProcessPoolExecutor(args.workers) as pool:
+    with ProcessPoolExecutor(workers) as pool:
         for qs, g, m in pool.map(tape_chunk, chunks):
             grey[:, qs] = g.T
             masks[:, :, qs] = m.transpose(1, 2, 0)
@@ -209,58 +247,31 @@ def render(k: int) -> bytes:
         canvas[look.PANEL_TOP:look.PANEL_TOP + look.PANEL, i * look.PANEL:(i + 1) * look.PANEL] = \
             img * look.edge_fade()[..., None]
     canvas[look.PANEL_TOP + look.PANEL:] = CAPTIONS[1]
-    if not args.no_band:
-        canvas = look.draw_unrolled(canvas, t, TAPE["image"], TAPE["labels"], END,
-                                    TAPE["title"])
-    img = look.stamp(canvas, t, look.DATE_SIZE, look.TIMELINE_DATE_TOP)
-    rng = np.random.default_rng(k)  # dither, moving like grain
-    q = np.floor(np.clip(img, 0, 1) * 255 + rng.random(img.shape, dtype=np.float32))
-    return np.clip(q, 0, 255).astype(np.uint8).tobytes()
+    if BAND:
+        look.draw_unrolled(canvas, t, TAPE["image"], TAPE["labels"], END, TAPE["title"],
+                           inplace=True)
+    look.stamp(canvas, t, look.DATE_SIZE, look.TIMELINE_DATE_TOP, inplace=True)
+    # dither, moving like grain
+    return quantize(canvas, 8, seed=k, noise="rpdf").tobytes()
 
 
-def encode_segment(ks: list[int], out: Path) -> None:
-    ffmpeg = imageio_ffmpeg.get_ffmpeg_exe()
+def encode_segment(ks: list[int], out: Path, workers: int = 24, crf: int = 16) -> None:
     tmp = out.with_name(f".{out.name}")
-    cmd = [ffmpeg, "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", "rgb24",
-           "-s", f"{look.CANVAS_W}x{look.CANVAS_H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264",
-           "-preset", "slow", "-crf", str(args.crf), "-pix_fmt", "yuv420p",
-           "-movflags", "+faststart", "-f", "mp4", str(tmp)]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    with ProcessPoolExecutor(args.workers) as pool:  # forked after the globals are set
-        for frame in pool.map(render, ks, chunksize=2):
-            proc.stdin.write(frame)
-    proc.stdin.close()
-    if proc.wait() != 0:
-        raise RuntimeError(f"ffmpeg failed on {out.name}")
+    with animate.RawEncoder(tmp, look.CANVAS_W, look.CANVAS_H, fps=FPS, crf=crf,
+                            extra=("-f", "mp4")) as segment:
+        with ProcessPoolExecutor(workers) as pool:  # forked after the globals are set
+            for frame in animate.ordered_map(pool, render, ks, ahead=2 * workers):
+                segment.write(frame)
     tmp.rename(out)
 
 
-if __name__ == "__main__":
-    load_stacks()
-    first = min(START, TAPE_START, pd.Timestamp(args.tone_start, tz="UTC") if args.tone_start
-                else START)  # the strip's history and the tone sample read back this far
-    days = pd.date_range(first.normalize() - pd.Timedelta(days=2), END.normalize() +
-                         pd.Timedelta(days=2))
-    for wl in WLS:
-        DEG[wl] = dict(zip(days, degradation_factors(wl, [d.to_pydatetime() for d in days])))
-    if args.tones_from:
-        TONES.update({int(wl): tuple(v) for wl, v in
-                      json.loads(args.tones_from.read_text())["params"]["tones"].items()})
-    else:
-        TONES.update(tones())
-    CAPTIONS = look.captions([look.VERSIONS[p] for p in PANELS])
-    field_cache = args.root / "fields"
-    PREDICTIONS.extend(ol.load(TAPE_START, END, field_cache=field_cache,
-                               workers=args.workers))
-    started = time.time()
-    if not args.no_band:
-        build_tape()
-    print(f"tape: {TAPE['image'].shape[1]} columns in {time.time() - started:.0f} s", flush=True)
-    ks = frame_ks()
+def film_params(ks: list[int], tones_from=None, tone_start=None, tone_end=None,
+                crf: int = 16) -> dict:
+    """The run's parameters (run.json); all but a few also key the segments (segment_key)."""
     params = {"start": str(START), "end": str(END), "clock": CLOCK, "panels": list(PANELS),
               "tones": {str(k): v for k, v in TONES.items()}, "tone_rules": RULES,
-              "tone_span": [args.tone_start or str(START), args.tone_end or str(END)],
-              "tones_from": str(args.tones_from) if args.tones_from else None,
+              "tone_span": [tone_start or str(START), tone_end or str(END)],
+              "tones_from": str(tones_from) if tones_from else None,
               "shoulder_knee": look.SHOULDER_KNEE,
               "detail": {"amount": DETAIL, "sigmas": look.DETAIL_SIGMAS, "k": look.DETAIL_K,
                          "limb": look.DETAIL_LIMB},
@@ -270,14 +281,47 @@ if __name__ == "__main__":
               "unrolled": {"wl": look.UNROLL_WL, "lat_max": look.UNROLL_LAT,
                            "height": look.UNROLL_H, "px_day": look.UNROLL_PX_DAY,
                            "grey": look.UNROLL_GREY, "level": look.UNROLL_GREY_LEVEL,
-                           "tape_start": str(TAPE_START)}, "crf": args.crf,
+                           "tape_start": str(TAPE_START)}, "crf": crf,
               "frames": len(ks), "predictions": len(PREDICTIONS)}
-    if args.no_band:
+    if not BAND:
         params["band"] = False
-    digest = hashlib.sha1(json.dumps({k: v for k, v in params.items() if k not in (
+    return params
+
+
+def segment_key(params: dict) -> str:
+    """Segments are reused while this holds (the span, frame count and where the tones came
+    from are left out: a longer film reuses its months)."""
+    return hashlib.sha1(json.dumps({k: v for k, v in params.items() if k not in (
         "start", "end", "frames", "predictions", "tones_from")}, sort_keys=True,
-        default=str).encode())
-    segdir = Path("outputs/art/rotation/segments") / f"{args.name}-{digest.hexdigest()[:8]}"
+        default=str).encode()).hexdigest()[:8]
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--start", required=True)
+    parser.add_argument("--end", required=True)
+    parser.add_argument("--name", required=True)
+    parser.add_argument("--clock", default="30fps-30s", help="stack directory under --root")
+    parser.add_argument("--root", type=Path, default=ROOT)
+    parser.add_argument("--tone-start")
+    parser.add_argument("--tone-end")
+    parser.add_argument("--tones-from", type=Path, help="run.json whose tones to reuse")
+    parser.add_argument("--no-band", action="store_true",
+                        help="no unrolled strip in the top band")
+    parser.add_argument("--workers", type=int, default=24)
+    parser.add_argument("--crf", type=int, default=16)
+    parser.add_argument("--detail", default="", help="local detail per channel, e.g. "
+                        "'171=0.3,193=0.3,304=0.2' (default none)")
+    parser.add_argument("--tape-start", help="where the unrolled strip begins (default "
+                        "--start; earlier gives a test segment the full film's history)")
+    args = parser.parse_args()
+    detail = {int(a): float(b) for a, b in (x.split("=") for x in args.detail.split(",") if x)}
+    setup(args.start, args.end, clock=args.clock, root=args.root, tape_start=args.tape_start,
+          detail=detail, band=not args.no_band, tones_from=args.tones_from,
+          tone_start=args.tone_start, tone_end=args.tone_end, workers=args.workers)
+    ks = frame_ks()
+    params = film_params(ks, args.tones_from, args.tone_start, args.tone_end, args.crf)
+    segdir = Path("outputs/art/rotation/segments") / f"{args.name}-{segment_key(params)}"
     segdir.mkdir(parents=True, exist_ok=True)
     with Studio("rotation").run(f"film-{args.name}", params=params, seed=0) as run:
         counts = {str(wl): INDEX[wl].loc[[k for k in ks if k in INDEX[wl].index], "how"]
@@ -326,7 +370,7 @@ if __name__ == "__main__":
             out = segdir / f"{p:%Y-%m}.mp4"
             if not out.exists():
                 started = time.time()
-                encode_segment(seg_ks, out)
+                encode_segment(seg_ks, out, args.workers, args.crf)
                 print(f"{p:%Y-%m}: {len(seg_ks)} frames in {time.time() - started:.0f} s",
                       flush=True)
             else:
@@ -338,14 +382,14 @@ if __name__ == "__main__":
         listing = run.path("segments.txt")
         listing.write_text("".join(f"file '{s.resolve()}'\n" for s in segments))
         final = run.path(f"{args.name}.mp4")
-        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f",
+        subprocess.run([animate.ffmpeg_exe(), "-y", "-loglevel", "error", "-f",
                         "concat", "-safe", "0", "-i", str(listing), "-c", "copy",
                         "-movflags", "+faststart", str(final)], check=True)
         review.contact_sheet(stills, [f"{p:%Y-%m} mid" for p in periods],
                              columns=min(4, len(stills))).save(run.path("months.png"))
-        hd = run.path(f"{args.name}-1080p.mp4")  # a copy that plays anywhere
-        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-i",
-                        str(final), "-vf", "scale=1920:1080:flags=lanczos", "-c:v", "libx264",
-                        "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p",
-                        "-movflags", "+faststart", str(hd)], check=True)
+        hd = animate.transcode(final, run.path(f"{args.name}-1080p.mp4"))  # plays anywhere
         print(final, hd, len(ks), "frames", f"{len(ks) / FPS / 60:.1f} min", flush=True)
+
+
+if __name__ == "__main__":
+    main()

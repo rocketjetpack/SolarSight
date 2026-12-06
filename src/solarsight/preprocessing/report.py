@@ -27,6 +27,7 @@ from solarsight.preprocessing.decode import decode_jp2  # noqa: E402
 from solarsight.preprocessing.geometry import (  # noqa: E402
     canonical_center,
     canonical_radius,
+    fit_circle,
 )
 from solarsight.preprocessing.labels import rasterize  # noqa: E402
 
@@ -61,11 +62,7 @@ def limb_fit(image: np.ndarray, n_rays: int = 180) -> tuple[float, float, float]
     # Algebraic circle fit (x^2 + y^2 + D x + E y + F = 0), refitted after rejecting
     # rays whose limb is distorted (e.g. by active regions or prominences).
     for _ in range(3):
-        a = np.c_[p[:, 0], p[:, 1], np.ones(len(p))]
-        b = -(p[:, 0] ** 2 + p[:, 1] ** 2)
-        (d, e, f), *_ = np.linalg.lstsq(a, b, rcond=None)
-        cx, cy = -d / 2, -e / 2
-        r = np.sqrt(cx**2 + cy**2 - f)
+        cx, cy, r = fit_circle(p[:, 0], p[:, 1])
         residual = np.abs(np.hypot(p[:, 0] - cx, p[:, 1] - cy) - r)
         mad = np.median(residual)
         keep = residual <= max(3.0 * 1.4826 * mad, 0.5)

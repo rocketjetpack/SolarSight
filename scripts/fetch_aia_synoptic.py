@@ -18,7 +18,6 @@ files and written atomically.
 
 import argparse
 import json
-import threading
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime
 from pathlib import Path
@@ -26,7 +25,7 @@ from pathlib import Path
 import pandas as pd
 
 from solarsight.data import aia_synoptic as syn
-from solarsight.data.download import Downloader
+from solarsight.data.download import Downloader, per_thread
 from solarsight.data.helioviewer import build_session
 from solarsight.io import atomic_write
 
@@ -46,13 +45,7 @@ args = parser.parse_args()
 if not args.times and not (args.start and args.end):
     parser.error("give --start and --end, or --times")
 
-local = threading.local()
-
-
-def session():
-    if not hasattr(local, "session"):
-        local.session = build_session()
-    return local.session
+session = per_thread(build_session)  # one HTTP session per worker thread
 
 
 if args.times:

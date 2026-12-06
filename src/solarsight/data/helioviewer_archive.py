@@ -26,7 +26,7 @@ from solarsight.data.archive import listing_frame
 from solarsight.data.download import DownloadItem, check_prefix
 
 BASE = "https://helioviewer.org/jp2/AIA"
-NAME = re.compile(r'href="((\d{4})_(\d{2})_(\d{2})__(\d{2})_(\d{2})_(\d{2})_(\d{3})__SDO_AIA_AIA_'
+NAME = re.compile(r'href="((\d{4})_(\d{2})_(\d{2})__(\d{2})_(\d{2})_(\d{2})_(\d{2,3})__SDO_AIA_AIA_'
                   r'(\d+)\.jp2)"')
 JP2_SIGNATURE = b"\x00\x00\x00\x0cjP  \r\n\x87\n"
 

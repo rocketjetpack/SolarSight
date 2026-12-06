@@ -20,7 +20,6 @@ import yaml
 
 from solarsight.models.unet import build_model
 
-EUV_WAVELENGTHS = (94, 131, 171, 193, 211, 304, 335)
 DEFAULT_FEATURES = ("coronal_hole", "active_region")
 
 # Layout in inches (Graphviz neato pins nodes at pos="x,y!"; y grows upwards).

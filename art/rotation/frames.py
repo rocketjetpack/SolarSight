@@ -59,22 +59,31 @@ def compose(t: pd.Timestamp, files: pd.DataFrame, dt: pd.Timedelta, variant: str
     near = [f for f in near if f is not None]
     if not near:
         return None, None, "missing", 0
-    disk = disk_of(near[0])
+    out, disk = fill(t, [(f.data, disk_of(f), f.time) for f in near])
+    return out.astype(np.float32), disk, "filled", len(near)
+
+
+def fill(t: pd.Timestamp, sources: list[tuple[np.ndarray, Disk, pd.Timestamp]],
+         dtype=np.float64) -> tuple[np.ndarray, Disk]:
+    """A gap frame at t from one or two neighbours (image, Disk, time; the earlier first), on
+    the first one's grid: each rotated to t, blended linearly in time; on the disk a neighbour
+    counts only where it saw the point; off the limb (or where none saw it) the unrotated
+    images, blended. ``dtype``: of the accumulation."""
+    disk = sources[0][1]
     grid = disk.coords()
     on = np.hypot(*grid) < 1
-    if len(near) == 2:  # linear in time between the two neighbours
-        span = (near[1].time - near[0].time).total_seconds()
-        weights = [(near[1].time - t).total_seconds() / span,
-                   (t - near[0].time).total_seconds() / span]
+    if len(sources) == 2:  # linear in time between the two neighbours
+        span = (sources[1][2] - sources[0][2]).total_seconds()
+        weights = [(sources[1][2] - t).total_seconds() / span,
+                   (t - sources[0][2]).total_seconds() / span]
     else:
         weights = [1.0]
     size = disk.size
-    num, den, plain = (np.zeros((size, size)) for _ in range(3))
-    for f, wt in zip(near, weights):
-        rot = sample(f.data, warp(disk, t, disk_of(f), f.time, grid), fill=np.nan)
+    num, den, plain = (np.zeros((size, size), dtype) for _ in range(3))
+    for (data, d, ft), wt in zip(sources, weights):
+        rot = sample(data, warp(disk, t, d, ft, grid), fill=np.nan)
         seen = on & np.isfinite(rot)
         num += np.where(seen, wt * rot, 0)
         den += wt * seen
-        plain += wt * f.data
-    out = np.where(den > 1e-6, num / np.maximum(den, 1e-6), plain / sum(weights))
-    return out.astype(np.float32), disk, "filled", len(near)
+        plain += wt * data
+    return np.where(den > 1e-6, num / np.maximum(den, 1e-6), plain / sum(weights)), disk

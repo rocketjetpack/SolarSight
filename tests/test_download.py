@@ -12,6 +12,7 @@ from solarsight.data.download import (
     NotFound,
     RateLimiter,
     check_prefix,
+    per_thread,
 )
 
 
@@ -98,3 +99,18 @@ def test_downloader_stays_under_the_limit(server, tmp_path):
     # over the run can exceed 2 MB/s only by the burst
     assert report.seconds >= 0.45
     assert report.bytes / 1e6 <= 2.0 * report.seconds + 2.0 + 0.1
+
+
+def test_per_thread_makes_one_object_per_thread():
+    made = []
+    get = per_thread(lambda: made.append(object()) or made[-1])
+    first = get()
+    assert get() is first  # reused within a thread
+    others = []
+    threads = [threading.Thread(target=lambda: others.append((get(), get()))) for _ in range(3)]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    assert all(a is b for a, b in others)  # one per thread, reused there
+    assert len({id(first), *(id(a) for a, _ in others)}) == 4 and len(made) == 4

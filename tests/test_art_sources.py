@@ -190,3 +190,32 @@ def test_carrington_windows():
 
     (n, start, end), = carrington_windows(2167)
     assert n == 2167 and str(start.date()) == "2015-08-11" and str(end.date()) == "2015-09-07"
+
+
+@pytest.mark.parametrize("size", [64, 100, 256, 1024])
+def test_registered_frame_radius_is_the_canonical_grid(size):
+    import cv2
+
+    from solarsight.art.sources import Frame
+
+    def frame(affine):
+        z = np.zeros((size, size), bool)
+        return Frame(np.zeros((size, size), np.float32), "byte", 193, "s", None, True, ~z, z,
+                     z, affine)
+
+    def by_affine(affine):  # the general formula, which unregistered frames use
+        inverse = cv2.invertAffineTransform(affine)
+        yy, xx = np.mgrid[0:size, 0:size]
+        x = inverse[0, 0] * xx + inverse[0, 1] * yy + inverse[0, 2]
+        y = inverse[1, 0] * xx + inverse[1, 1] * yy + inverse[1, 2]
+        return np.hypot(x, y).astype(np.float32)
+
+    f = frame(disk_to_canonical(size))
+    r = f.radius()
+    np.testing.assert_array_equal(r, by_affine(disk_to_canonical(size)))
+    r[0, 0] = -1.0  # a copy: the cached grid is untouched
+    np.testing.assert_array_equal(f.on_disk(0.9), by_affine(disk_to_canonical(size)) <= 0.9)
+    shifted = disk_to_canonical(size) + np.array([[0, 0, 3.5], [0, 0, -2.0]])
+    g = frame(shifted)
+    np.testing.assert_array_equal(g.radius(), by_affine(shifted))
+    np.testing.assert_array_equal(g.on_disk(), by_affine(shifted) <= 1.0)

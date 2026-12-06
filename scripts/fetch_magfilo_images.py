@@ -14,16 +14,20 @@ Run from the repository root:
 import argparse
 import hashlib
 import json
+import os
 import time
 from datetime import UTC, datetime
 from pathlib import Path
 
 import requests
 
+from solarsight.data.fetching import stored_records
+from solarsight.data.helioviewer import build_session
+from solarsight.io import atomic_write
+
 SRC = Path("data/sources/magfilo/magfilo_2024_v1.0.json")
 OUT = Path("data/raw/gong/magfilo")
 MANIFEST = Path("data/manifests/magfilo_gong.jsonl")
-HEADERS = {"User-Agent": "SolarSight/0.1.0"}
 
 
 def header_url(jpg_url: str) -> str:
@@ -39,9 +43,7 @@ def fetch(session, url: str, target: Path) -> tuple[int, str]:
     r.raise_for_status()
     data = r.content
     target.parent.mkdir(parents=True, exist_ok=True)
-    tmp = target.with_name(f".{target.name}.part")
-    tmp.write_bytes(data)
-    tmp.replace(target)
+    atomic_write(target, data)
     return len(data), hashlib.sha256(data).hexdigest()
 
 
@@ -55,15 +57,9 @@ unique = {}
 for im in coco["images"]:
     unique.setdefault(im["file_name"], im)
 names = sorted(unique)[: args.limit] if args.limit else sorted(unique)
-done = set()
-if MANIFEST.exists():
-    for line in MANIFEST.read_text().splitlines():
-        rec = json.loads(line)
-        if rec["status"] == "stored":
-            done.add(rec["file_name"])
+done = set(stored_records(MANIFEST))
 MANIFEST.parent.mkdir(parents=True, exist_ok=True)
-session = requests.Session()
-session.headers.update(HEADERS)
+session = build_session()  # retries connection failures and 429/502/503/504 with backoff
 stored = failed = 0
 with open(MANIFEST, "a") as manifest:
     for k, name in enumerate(names):
@@ -86,6 +82,7 @@ with open(MANIFEST, "a") as manifest:
             failed += 1
         manifest.write(json.dumps(rec) + "\n")
         manifest.flush()
+        os.fsync(manifest.fileno())
         if (k + 1) % 50 == 0:
             print(f"[magfilo-gong] {k + 1}/{len(names)} stored {stored} failed {failed}",
                   flush=True)

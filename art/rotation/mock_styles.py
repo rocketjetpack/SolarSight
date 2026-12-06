@@ -28,7 +28,6 @@ import pandas as pd
 
 WHEN = sys.argv[1] if len(sys.argv) > 1 else "2024-05-10T12:00"
 JP2_DIR = sys.argv[2] if len(sys.argv) > 2 else None
-sys.argv = ["film.py", "--start", "2024-01-01", "--end", "2026-01-01", "--name", "mock-styles"]
 sys.path.insert(0, "art/rotation")
 import film  # noqa: E402
 import look  # noqa: E402
@@ -36,26 +35,16 @@ import outlines as ol  # noqa: E402
 from derotate import Disk  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
-from solarsight.art.extremes import degradation_factors  # noqa: E402
 from solarsight.art.studio import Studio  # noqa: E402
 
 H, W = look.CANVAS_H, look.CANVAS_W
-GLOW_LO, GLOW_HI = 0.15, 0.9  # probability -> glow opacity (smoothstep): faint below, full above
 OUT = "outputs/art/rotation/mockups"
+# the models' thresholds as drawn in these mock-ups (the filament ensemble's is 0.4333)
+THRESHOLDS = {"coronal_hole": 0.4, "active_region": 0.4, "filament": 0.433}
 
 
 def setup() -> None:
-    film.load_stacks()
-    days = pd.date_range(film.START.normalize() - pd.Timedelta(days=2),
-                         film.END.normalize() + pd.Timedelta(days=2))
-    for wl in film.WLS:
-        film.DEG[wl] = dict(zip(days, degradation_factors(wl, [d.to_pydatetime()
-                                                                for d in days])))
-    film.TONES.update(film.tones())
-    film.CAPTIONS = look.captions([look.VERSIONS[p] for p in film.PANELS])
-    film.PREDICTIONS.extend(ol.load(film.START, film.END, field_cache="data/processed/rotation/"
-                                    "fields", workers=film.args.workers))
-    film.build_tape()
+    film.setup("2024-01-01", "2026-01-01")  # tones from the long film's span, strip included
 
 
 def text(canvas, items):
@@ -92,7 +81,7 @@ def panel_image(wl, k, size, from_jp2=None):
                     (float(kw["CRPIX2"]) - 1 + .5) * s - .5, r * s), t
 
 
-_STORES = ol._stores("data/processed/daily_v1")
+_STORES = ol.load_stores("data/processed/daily_v1")
 
 
 def probability(feature, t, disk):
@@ -100,21 +89,10 @@ def probability(feature, t, disk):
     return ol.probability(film.PREDICTIONS, _STORES, feature, t, disk)
 
 
-def glow(p):
-    return ol.smoothstep(GLOW_LO, GLOW_HI, p)[..., None]
-
-
 def grey(v, wl, level=0.5):
     lo, hi, g = film.TONES[wl]
     x = look.shoulder((v - lo) / (hi - lo)) ** g
     return (level * x)[..., None] * look.rgb(look.UNROLL_GREY)
-
-
-def threshold_line(p, feature, scale):
-    thr = {"coronal_hole": 0.4, "active_region": 0.4, "filament": 0.433}[feature]
-    gy, gx = np.gradient(p)
-    d = (p - thr) / np.maximum(np.hypot(gx, gy), 1e-4)  # approximate distance to the contour
-    return ol.stroke(d, 1.6 * scale)[..., None]
 
 
 def style1(k):
@@ -138,7 +116,7 @@ def style2(k, mode, from_jp2=None):
         img = look.overlay(img, ft, disk, features, film.PREDICTIONS, scale=size / 1024)
         acc += wt * img
     canvas[top:top + size, left:left + size] = acc * look.edge_fade(size, 80)[..., None]
-    canvas = look.stamp(canvas, t, 64, 60)
+    look.stamp(canvas, t, 64, 60, inplace=True)
     lead = versions[int(np.argmax(weights))]
     wl, features = look.VERSIONS[lead]
     items = [(160, H - 330, look.NAMES[features[0]], 54, look.KEY_TEXT, "regular"),
@@ -167,8 +145,9 @@ def style4a(k):
         for f in features:
             pr = probability(f, ft, disk)
             c = look.rgb(look.PALETTES[look.PALETTE][f])
-            img = 1 - (1 - img) * (1 - 0.85 * glow(pr) * c)  # screen: light added, never dims
-            img = img * (1 - 0.5 * threshold_line(pr, f, s)) + c * 0.5 * threshold_line(pr, f, s)
+            img = 1 - (1 - img) * (1 - 0.85 * look.glow_alpha(pr) * c)  # screen: never dims
+            line = look.contour(pr, THRESHOLDS[f], 1.6 * s)[..., None]
+            img = img * (1 - 0.5 * line) + c * 0.5 * line
         canvas[look.PANEL_TOP:look.PANEL_TOP + look.PANEL,
                i * look.PANEL:(i + 1) * look.PANEL] = img * look.edge_fade()[..., None]
     return canvas
@@ -186,11 +165,12 @@ def style4b(k):
     r = np.hypot(*disk.coords())
     right += (np.abs(r - 1) < 1.2 / disk.radius * 2)[..., None] * 0.18  # a faint limb
     for f in look.FEATURES:
-        right += 0.95 * glow(probability(f, ft, disk)) * look.rgb(look.PALETTES[look.PALETTE][f])
+        right += 0.95 * look.glow_alpha(probability(f, ft, disk)) * look.rgb(
+            look.PALETTES[look.PALETTE][f])
     x0, x1 = 160, W - 160 - size
     canvas[top:top + size, x0:x0 + size] = left * look.edge_fade(size, 70)[..., None]
     canvas[top:top + size, x1:x1 + size] = np.clip(right, 0, 1)
-    canvas = look.stamp(canvas, t, 64, 60)
+    look.stamp(canvas, t, 64, 60, inplace=True)
     canvas = text(canvas, [
         (x0, top + size + 20, "the Sun, SDO/AIA 171 Å, with the models' outlines", 34,
          look.KEY_DIM, "regular"),
@@ -210,7 +190,7 @@ if __name__ == "__main__":
     when = pd.Timestamp(WHEN, tz="UTC")
     k = int(round((when - film.EPOCH) / film.DT))
     with Studio("rotation").run("mock-styles", params={"time": str(when), "k": k,
-                                                        "glow": [GLOW_LO, GLOW_HI]}) as run:
+                                                        "glow": list(look.GLOW)}) as run:
         setup()
         tag = f"{when:%Y-%m-%d}"
         print(save(style1(k), f"style1-triptych-{tag}"))

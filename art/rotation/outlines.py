@@ -21,13 +21,14 @@ Between predictions the outline is derived, not observed: a ledger `addition`.
 from __future__ import annotations
 
 import json
+from collections import OrderedDict
 from dataclasses import dataclass
 from pathlib import Path
 
 import cv2
 import numpy as np
 import pandas as pd
-from derotate import Disk, sample, warp
+from derotate import Disk, View, carry, remap, view
 from scipy.ndimage import distance_transform_edt, gaussian_filter
 from skimage.morphology import remove_small_holes, remove_small_objects
 
@@ -69,10 +70,12 @@ class Prediction:
     fields: dict[str, np.ndarray]
 
 
-def _stores(cache: str) -> dict:
+def load_stores(cache: str | Path = "data/processed/daily_v1") -> dict:
+    """The stored daily predictions each feature comes from (SOURCES): {name: (meta, the
+    memory-mapped (samples, channels, size, size) uint8 array, {sample_id: row})}."""
     stores = {}
     for name in {s for s, _ in SOURCES.values()}:
-        meta = json.loads(open(f"{cache}/predictions_{name}.json").read())
+        meta = json.loads(Path(f"{cache}/predictions_{name}.json").read_text())
         stores[name] = (meta, np.load(f"{cache}/predictions_{name}.npy", mmap_mode="r"),
                         {sid: i for i, sid in enumerate(meta["sample_ids"])})
     return stores
@@ -92,7 +95,7 @@ def _cache_one(args) -> str:
     sid, cache, field_cache = args
     path = Path(field_cache) / f"{sid}.npy"
     if not path.exists():
-        fields = _fields(sid, _stores(cache))
+        fields = _fields(sid, load_stores(cache))
         if fields is not None:
             tmp = path.with_suffix(".tmp.npy")
             np.save(tmp, np.stack([fields[f] for f in SOURCES]))
@@ -113,7 +116,7 @@ def load(start: pd.Timestamp, end: pd.Timestamp, cache: str = "data/processed/da
     sids = [samples["sample_id"].iloc[i] for i in keep]
     out = []
     if field_cache is None:
-        stores = _stores(cache)
+        stores = load_stores(cache)
         for i, sid in zip(keep, sids):
             fields = _fields(sid, stores)
             if fields is not None:
@@ -135,24 +138,58 @@ def load(start: pd.Timestamp, end: pd.Timestamp, cache: str = "data/processed/da
     return sorted(out, key=lambda p: p.time)
 
 
-def distance(predictions: list[Prediction], feature: str, t: pd.Timestamp, out: Disk,
-             grid) -> tuple[np.ndarray, np.ndarray]:
-    """Signed distance (output px) to the feature's outline at t, and a fade (0..1)."""
+_FLOAT32: OrderedDict = OrderedDict()  # id(field) -> (field, float32 copy), most recent last
+FLOAT32_CACHE = 12  # 16 MB each: the fields of the last few predictions (per process)
+
+
+def _float32(field_: np.ndarray) -> np.ndarray:
+    """A float32 copy of a (float16, memory-mapped) field, kept for reuse: consecutive film
+    frames and strip columns carry the same few predictions."""
+    hit = _FLOAT32.get(id(field_))
+    if hit is not None and hit[0] is field_:
+        _FLOAT32.move_to_end(id(field_))
+        return hit[1]
+    out = np.asarray(field_, np.float32)
+    _FLOAT32[id(field_)] = (field_, out)
+    while len(_FLOAT32) > FLOAT32_CACHE:
+        _FLOAT32.popitem(last=False)
+    return out
+
+
+def _pair(predictions: list[Prediction], t: pd.Timestamp):
     k = np.searchsorted([p.time for p in predictions], t, side="right")
     a, b = predictions[max(k - 1, 0)], predictions[min(k, len(predictions) - 1)]
-    u = 0.0 if a is b else (t - a.time) / (b.time - a.time)
-    num = np.zeros(grid[0].shape)
-    den = np.zeros(grid[0].shape)
+    return ((a, 1.0),) if a is b else ((a, 1 - (t - a.time) / (b.time - a.time)),
+                                        (b, (t - a.time) / (b.time - a.time)))
+
+
+def _view(grid, t: pd.Timestamp) -> View:
+    if isinstance(grid, View):
+        if grid.t != t:
+            raise ValueError(f"view is of {grid.t}, not {t}")
+        return grid
+    return view(grid, t)
+
+
+def distance(predictions: list[Prediction], feature: str, t: pd.Timestamp, out: Disk,
+             grid) -> tuple[np.ndarray, np.ndarray]:
+    """Signed distance (output px) to the feature's outline at t, and a fade (0..1), float32.
+    ``grid``: the output grid's disk coordinates (x, y), or ``derotate.view`` of them at t
+    (pass one view to every feature of a panel: it is computed once)."""
+    v = _view(grid, t)
+    num = np.zeros(v.slat.shape, np.float32)
+    den = np.zeros(v.slat.shape, np.float32)
     lon = None
-    for p, wt in ((a, 1 - u), (b, u)):
+    for p, wt in _pair(predictions, t):
         if wt <= 0:
             continue
-        w = warp(out, t, FIELD_DISK, p.time, grid)
-        vis = wt * smoothstep(0.0, 0.08, np.nan_to_num(w.z, nan=-1))
-        num += vis * sample(p.fields[feature].astype(np.float32), w, fill=CLIP)
+        w = carry(v, FIELD_DISK, p.time)
+        vis = np.float32(wt) * smoothstep(0.0, 0.08, np.nan_to_num(w.z, nan=-1))
+        num += vis * remap(_float32(p.fields[feature]), w, fill=CLIP)
         den += vis
         lon = w.lon
-    d = np.where(den > 1e-6, num / np.maximum(den, 1e-6), CLIP) * out.radius / FIELD_DISK.radius
+    d = np.where(den > 1e-6, num / np.maximum(den, 1e-6), np.float32(CLIP))
+    d *= np.float32(out.radius / FIELD_DISK.radius)
     fade = np.ones_like(d)
     if feature in CMD_FADE:
         lo, hi = CMD_FADE[feature]
@@ -169,28 +206,26 @@ def probability(predictions: list[Prediction], stores: dict, feature: str, t: pd
                 out: Disk) -> np.ndarray:
     """The model's stored probability for ``feature`` at time t on ``out``'s grid, carried by
     rotation and blended between the two nearest predictions as ``distance`` is (0 beyond
-    1.0 R_sun; filaments faded by CMD_FADE). ``stores``: ``_stores(cache)``."""
+    1.0 R_sun; filaments faded by CMD_FADE). ``stores``: ``load_stores(cache)``."""
     name, channel = SOURCES[feature]
     meta, probs, pos = stores[name]
     size = meta["image_size"]
     src = Disk(size, canonical_center(size), canonical_center(size), canonical_radius(size))
-    i = np.searchsorted([p.time for p in predictions], t, side="right")
-    a, b = predictions[max(i - 1, 0)], predictions[min(i, len(predictions) - 1)]
-    u = 0.0 if a is b else (t - a.time) / (b.time - a.time)
-    grid = out.coords()
-    num, den = np.zeros(grid[0].shape), np.zeros(grid[0].shape)
+    v = view(out.coords(), t)
+    num = np.zeros(v.slat.shape, np.float32)
+    den = np.zeros(v.slat.shape, np.float32)
     lon = None
-    for p, wt in ((a, 1 - u), (b, u)):
+    for p, wt in _pair(predictions, t):
         if wt <= 0 or p.sample_id not in pos:
             continue
         img = np.asarray(probs[pos[p.sample_id], channel], np.float32) / 255
-        w = warp(out, t, src, p.time, grid)
-        vis = wt * smoothstep(0.0, 0.08, np.nan_to_num(w.z, nan=-1))
-        num += vis * sample(img, w, fill=0.0)
+        w = carry(v, src, p.time)
+        vis = np.float32(wt) * smoothstep(0.0, 0.08, np.nan_to_num(w.z, nan=-1))
+        num += vis * remap(img, w, fill=0.0)
         den += vis
         lon = w.lon
-    res = np.where(den > 1e-6, num / np.maximum(den, 1e-6), 0.0)
-    res *= np.hypot(*grid) <= 1.0
+    res = np.where(den > 1e-6, num / np.maximum(den, 1e-6), np.float32(0.0))
+    res *= v.r <= 1.0
     if feature in CMD_FADE and lon is not None:
         res *= 1 - smoothstep(*CMD_FADE[feature], np.abs(np.nan_to_num(lon, nan=90)))
     return res.astype(np.float32)

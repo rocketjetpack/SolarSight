@@ -119,3 +119,47 @@ def test_aia_ramp_and_weighted_palette():
     assert 0.85 < np.mean(picks[:, 0] > 0.5) < 0.95
     jittered = color.jitter_hue(picks[:10], 10.0, rng)
     np.testing.assert_allclose(color.lightness(jittered), color.lightness(picks[:10]), atol=0.02)
+
+
+def _interp_ramp(x01, colors):
+    """apply_ramp as it was (np.interp per channel), the reference for the index arithmetic."""
+    colors = np.asarray(colors, dtype=np.float64)
+    x = np.clip(np.nan_to_num(np.asarray(x01, dtype=np.float64), nan=0.0), 0, 1)
+    idx = np.linspace(0, 1, len(colors))
+    return np.stack([np.interp(x, idx, colors[:, i]) for i in range(3)], axis=-1)
+
+
+@pytest.mark.parametrize("n", [2, 3, 17, 256, 4096])
+def test_apply_ramp_matches_interpolation(n):
+    rng = np.random.default_rng(n)
+    x = rng.uniform(-0.3, 1.3, (60, 70)).astype(np.float32)
+    x[::7, ::5] = np.nan
+    x[0, :n] = np.linspace(0, 1, n)[:70]  # exactly on the entries
+    colors = rng.uniform(0, 1, (n, 3))
+    out = color.apply_ramp(x, colors)
+    assert out.shape == (60, 70, 3) and out.dtype == np.float32
+    np.testing.assert_allclose(out, _interp_ramp(x, colors), rtol=0, atol=1e-6)
+    np.testing.assert_allclose(out[0, 0], colors[0], atol=1e-6)  # x = 0 -> first entry
+    np.testing.assert_allclose(color.apply_ramp(x.astype(np.float64), colors.tolist()), out)
+
+
+def test_apply_ramp_scalars_and_single_entry():
+    np.testing.assert_allclose(color.apply_ramp(0.25, [[0, 0, 0], [1, 1, 1]]), [0.25] * 3)
+    np.testing.assert_allclose(color.apply_ramp(1.0, [[0, 0, 0], [0.5, 1, 1]]), [0.5, 1, 1])
+    one = color.apply_ramp(np.array([0.1, 0.9]), [[0.2, 0.3, 0.4]])
+    np.testing.assert_allclose(one, [[0.2, 0.3, 0.4]] * 2, atol=1e-7)
+    rgba = np.array([[0, 0, 0, 1.0], [1, 1, 1, 1.0]])  # a fourth column is ignored
+    assert color.apply_ramp(np.zeros(3), rgba).shape == (3, 3)
+
+
+def test_mgn_local_is_mgns_local_term():
+    rng = np.random.default_rng(4)
+    data = rng.lognormal(3, 1, (80, 90)).astype(np.float32)
+    sigmas = (1.5, 4.0)
+    local = tone.mgn_local(data, sigmas, k=0.7)
+    assert local.dtype == np.float32 and np.abs(local).max() < np.pi / 2
+    gamma = np.clip((data - data.min()) / (data.max() - data.min()), 0, 1) ** (1 / 3.2)
+    expected = np.clip(0.7 * gamma + 0.3 * local, 0, 1)
+    np.testing.assert_allclose(tone.mgn(data, sigmas=sigmas).image, expected, atol=1e-6)
+    with pytest.raises(ValueError):
+        tone.mgn_local(data, sigmas, weights=(1.0,))

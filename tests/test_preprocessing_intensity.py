@@ -143,3 +143,12 @@ def test_level_shift_and_quantile_map_ignore_sparse_tails():
     assert level_shift(a, b) < 1.0
     mapping = quantile_map(a, b)
     assert np.abs(mapping - np.arange(256)).max() < 3.0  # near identity, even in the tails
+
+
+@pytest.mark.parametrize("wavelength", sorted(HV_SCALING))
+def test_histogram_mean_of_inverted_bytes_matches_the_direct_mean(wavelength):
+    from solarsight.preprocessing.frame import _mean_dn_per_s
+
+    image = np.random.default_rng(wavelength).integers(0, 256, (257, 263), dtype=np.uint8)
+    direct = bytes_to_dn_per_s(image, wavelength).mean()
+    assert _mean_dn_per_s(image, wavelength) == pytest.approx(direct, rel=1e-12)

@@ -3,6 +3,8 @@
 Run from the repository root after scripts/fetch_daily_frames.py:
 
     python scripts/build_daily_cache.py                 # data/processed/daily_v1
+    (caches built before 2026-11-30: scripts/rescale_daily_cache.py adds per-frame byte
+    scalings, see intensity.frame_scaling)
     python scripts/build_daily_cache.py --limit 30      # a trial
 """
 

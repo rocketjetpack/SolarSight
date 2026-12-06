@@ -57,9 +57,9 @@ from solarsight.analysis.diagnostics import load_run, predict
 from solarsight.config import DataConfig
 from solarsight.data.dataset import ScssNetDataset
 from solarsight.preprocessing.geometry import (
-    canonical_center,
     canonical_radius,
     central_meridian_distance,
+    disk_coordinates,
     radius_grid,
 )
 
@@ -91,9 +91,8 @@ ch_thr = chs.thresholds["coronal_hole"]
 cache, size = chs.data_config.cache, chs.data_config.image_size
 up = GRID // size
 
-c0, r0 = canonical_center(GRID), canonical_radius(GRID)
-yy, xx = np.mgrid[0:GRID, 0:GRID]
-X, Y = (xx - c0) / r0, -(yy - c0) / r0  # west, north (solar radii)
+r0 = canonical_radius(GRID)
+X, Y = disk_coordinates(GRID)  # west, north (solar radii)
 MU = np.sqrt(np.clip(1 - X**2 - Y**2, 0, None))
 PIXEL_MM2 = (695.7 / r0) ** 2  # projected area of a grid pixel at disk centre (Mm^2)
 

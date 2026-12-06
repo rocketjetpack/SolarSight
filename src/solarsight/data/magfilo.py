@@ -2,7 +2,8 @@
 
 Each unique GONG frame becomes one FilamentObservation: the disk geometry is measured from
 the JPEG (``data.gong.fit_limb``; the JPEGs are solar-north-up, checked against AIA 304 by
-``scripts/check_magfilo_alignment.py``), and every annotator's polygons and spines are
+``scripts/check_magfilo_alignment.py``, in git history at 1f69e99), and every annotator's
+polygons and spines are
 converted to disk-normalised coordinates. Nothing is repaired or merged; problems become
 flags on the record.
 

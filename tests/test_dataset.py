@@ -104,3 +104,97 @@ def test_build_dataset_uses_config_cache(cache):
 
     ds = build_dataset(config(cache=str(cache)), "train")
     assert len(ds) == 3
+
+
+def _ch_only_cache(root, prefix="t"):
+    """A second tiny cache, labelled for coronal holes only (like the NSSC cache), with its
+    own sample ids."""
+    import pandas as pd
+    from tiny_cache import SQUARE, build_tiny_cache
+
+    root.mkdir()
+    build_tiny_cache(root)
+    samples = pd.read_parquet(root / "samples.parquet")
+    samples["sample_id"] = [f"{prefix}{i}" for i in range(len(samples))]
+    samples["has_coronal_hole"] = True
+    samples["has_active_region"] = False
+    samples.to_parquet(root / "samples.parquet", index=False)
+    labels = {f"{prefix}{i}": {"coronal_hole": [SQUARE]} for i in range(len(samples))}
+    (root / "labels.json").write_text(json.dumps(labels))
+    return root
+
+
+def test_combined_dataset_with_an_output_per_label_set(cache, tmp_path):
+    from solarsight.data.dataset import CombinedDataset, build_dataset
+
+    other = _ch_only_cache(tmp_path / "nssc")
+    cfg = config(cache=str(cache), features=["coronal_hole", "coronal_hole_nssc"],
+                 extra_caches=[{"cache": str(other),
+                                "rename": {"coronal_hole": "coronal_hole_nssc"}}])
+    ds = build_dataset(cfg, "train")
+    assert isinstance(ds, CombinedDataset) and len(ds) == 6
+    assert ds.sources == {cache.name: ["s0", "s1", "s2"], "nssc": ["t0", "t1", "t2"]}
+    assert ds.wavelengths == WAVELENGTHS
+    main, extra = ds[0], ds[3]
+    assert (main["sample_id"], extra["sample_id"]) == ("s0", "t0")
+    # Each cache's CH labels train its own output; the other output is masked out.
+    assert main["loss_mask"][0].sum() > 0 and main["loss_mask"][1].sum() == 0
+    assert extra["loss_mask"][0].sum() == 0 and extra["loss_mask"][1].sum() > 0
+    assert torch.equal(extra["target"][1], main["target"][0])  # same polygon
+    # Sample 1 of the main cache has no CH label: neither output trains.
+    assert ds[1]["loss_mask"].sum() == 0
+
+
+def test_combined_dataset_sharing_an_output(cache, tmp_path):
+    from solarsight.data.dataset import build_dataset
+
+    other = _ch_only_cache(tmp_path / "nssc")
+    ds = build_dataset(config(cache=str(cache), extra_caches=[{"cache": str(other)}]), "train")
+    extra = ds[4]
+    assert extra["sample_id"] == "t1"
+    # The extra cache's CH labels train the shared coronal_hole output; it has no AR labels.
+    assert extra["loss_mask"][0].sum() > 0 and extra["loss_mask"][1].sum() == 0
+    assert ds[1]["loss_mask"][1].sum() > 0  # the main cache still trains AR
+
+
+def test_combined_caches_must_share_normalisation_and_have_distinct_ids(cache, tmp_path):
+    from solarsight.data.dataset import build_dataset
+
+    other = _ch_only_cache(tmp_path / "nssc")
+    meta_path = other / "preprocess_config.json"
+    meta = json.loads(meta_path.read_text())
+    meta["normalization"]["193"]["std"] = 0.6
+    meta_path.write_text(json.dumps(meta))
+    cfg = config(cache=str(cache), extra_caches=[{"cache": str(other)}])
+    with pytest.raises(ValueError, match="normalises inputs differently"):
+        build_dataset(cfg, "train")
+
+    same_ids = _ch_only_cache(tmp_path / "copy", prefix="s")
+    with pytest.raises(ValueError, match="sample ids repeat"):
+        build_dataset(config(cache=str(cache), extra_caches=[{"cache": str(same_ids)}]),
+                      "train")
+
+
+def test_every_output_needs_a_cache_that_labels_it(cache, tmp_path):
+    from solarsight.data.dataset import build_dataset
+
+    other = _ch_only_cache(tmp_path / "nssc")
+    with pytest.raises(ValueError, match="Unknown feature 'filament'"):
+        build_dataset(config(cache=str(cache), features=["coronal_hole", "filament"],
+                             extra_caches=[{"cache": str(other)}]), "train")
+    with pytest.raises(ValueError, match="rename names features it doesn't have"):
+        build_dataset(config(cache=str(cache), extra_caches=[
+            {"cache": str(other), "rename": {"filament": "filament_b"}}]), "train")
+    with pytest.raises(ValueError, match="both train output"):
+        build_dataset(config(cache=str(cache), extra_caches=[
+            {"cache": str(other), "rename": {"active_region": "coronal_hole"}}]), "train")
+
+
+def test_loading_samples_never_asks_for_huge_pages():
+    # madvise(MADV_HUGEPAGE) on every large array stalled sample loading in kernel memory
+    # compaction when free memory ran low (2026-12-03); the dataset module turns it off.
+    import numpy as np
+
+    import solarsight.data.dataset  # noqa: F401
+
+    assert np._core.multiarray._get_madvise_hugepage() is False

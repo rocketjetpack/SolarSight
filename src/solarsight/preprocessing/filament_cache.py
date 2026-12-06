@@ -44,13 +44,11 @@ year in the cache config; for 2012-2015 they match the CH/AR cache's blocks.
 from __future__ import annotations
 
 import json
-import shutil
 from collections import Counter
 from datetime import UTC, datetime
 from itertools import combinations
 from pathlib import Path
 
-import cv2
 import numpy as np
 import pandas as pd
 
@@ -58,11 +56,18 @@ from solarsight.config import FilamentCacheConfig, PreprocessConfig, load_config
 from solarsight.data.label_frames import load_label_manifest
 from solarsight.io import atomic_write, git_revision
 from solarsight.models.filaments import FilamentObservation
-from solarsight.preprocessing.daily_cache import register_sample_frames
+from solarsight.preprocessing.daily_cache import (
+    check_train_cache,
+    frame_columns,
+    partial_dir,
+    publish,
+    register_sample_frames,
+)
 from solarsight.preprocessing.geometry import radius_grid
 from solarsight.preprocessing.labels import rasterize
 from solarsight.preprocessing.samples import FEATURES
 from solarsight.preprocessing.splits import assign_splits
+from solarsight.training.metrics import tolerant_counts, tolerant_f1
 
 FEATURE = "filament"
 EXCLUDED = "excluded"
@@ -114,19 +119,15 @@ def _agreement(annotators: list, size: int = AGREEMENT_SIZE,
                tolerance: int = AGREEMENT_TOLERANCE_PX) -> list[dict]:
     """Pairwise IoU and tolerant F1 between annotators, on the disk, at ``size``."""
     disk = radius_grid(size) <= 1.0
-    kernel = np.ones((2 * tolerance + 1,) * 2, np.uint8)
     masks = [rasterize(a, size).astype(bool) & disk for a in annotators]
-    near = [cv2.dilate(m.astype(np.uint8), kernel).astype(bool) for m in masks]
     out = []
     for i, j in combinations(range(len(masks)), 2):
         a, b = masks[i], masks[j]
         union = (a | b).sum()
         if not union:
             continue
-        p = (a & near[j]).sum() / max(a.sum(), 1)  # a's pixels near b
-        r = (b & near[i]).sum() / max(b.sum(), 1)
         out.append({"iou": float((a & b).sum() / union),
-                    "relaxed_f1": float(2 * p * r / (p + r)) if p + r else 0.0})
+                    "relaxed_f1": tolerant_f1(tolerant_counts(a, b, tolerance))["f1"]})
     return out
 
 
@@ -142,11 +143,8 @@ def build_filament_cache(
     if out_dir.exists() and not overwrite:
         raise FileExistsError(f"{out_dir} exists; pass overwrite=True to rebuild it")
     pre = load_config(config.preprocess_config, PreprocessConfig)
-    train_meta = json.loads((config.train_cache / "preprocess_config.json").read_text())
+    train_meta = check_train_cache(config.train_cache, pre)
     wavelengths = list(train_meta["wavelengths"])
-    if wavelengths != list(pre.wavelengths) or int(train_meta["cache_size"]) != pre.cache_size:
-        raise ValueError("preprocess config wavelengths / cache_size differ from the "
-                         "training cache")
 
     samples = filament_samples(config.annotations, config.label_manifest, wavelengths)
     if limit is not None:
@@ -156,21 +154,17 @@ def build_filament_cache(
     times = [s["obs"].timestamp for s in samples]
     splits = assign_splits(times, config.splits)
 
-    tmp = out_dir.with_name(f".{out_dir.name}.partial")
-    if tmp.exists():
-        shutil.rmtree(tmp)
-    tmp.mkdir(parents=True)
+    tmp = partial_dir(out_dir)
     frames, histograms = register_sample_frames(
         [s["frames"] for s in samples], wavelengths, tmp / "images.npy", pre,
         split=splits, workers=workers, progress=progress)
-    lookup = frames.set_index(["sample_index", "wavelength"])
+    channels = frame_columns(frames, [s["frames"] for s in samples], wavelengths)
 
     rows, labels, votes, agreement = [], {}, {}, []
     for i, s in enumerate(samples):
         obs: FilamentObservation = s["obs"]
         sid = sample_id(obs)
-        available = {w: bool((i, w) in lookup.index and not lookup.loc[(i, w)]["excluded"])
-                     for w in wavelengths}
+        available = {w: channels[i][f"available_{w}"] for w in wavelengths}
         reason = (label_status(obs, config.empty_frames)
                   or ("" if any(available.values()) else "no_frames"))
         split = splits[i] if not reason else EXCLUDED
@@ -194,13 +188,7 @@ def build_filament_cache(
             row[f"flags_{feature}"] = ""
         row[f"has_{FEATURE}"] = not reason
         row[f"flags_{FEATURE}"] = ";".join(f for f in QUALITY_FLAGS if f in obs.flags)
-        for w in wavelengths:
-            present = (i, w) in lookup.index
-            info = lookup.loc[(i, w)] if present else None
-            row[f"available_{w}"] = available[w]
-            row[f"frame_{w}"] = s["frames"].get(w)
-            row[f"level_{w}"] = float(info["lvl_num"]) if present else float("nan")
-            row[f"median_byte_{w}"] = float(info["disk_median"]) if present else float("nan")
+        row.update(channels[i])
         rows.append(row)
     sample_table = pd.DataFrame(rows)
 
@@ -270,9 +258,7 @@ def build_filament_cache(
                  for n in ("train", "validation", "test")}
         atomic_write(config.splits_dir / f"{config.name}.json",
                      json.dumps(lists, indent=2).encode())
-    if out_dir.exists():
-        shutil.rmtree(out_dir)
-    tmp.rename(out_dir)
+    publish(tmp, out_dir)
     return out_dir
 
 

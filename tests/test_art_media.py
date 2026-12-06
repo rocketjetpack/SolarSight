@@ -68,6 +68,69 @@ def test_frame_writer_encodes_h264(tmp_path):
         writer.encode(tmp_path / "x", codec="gif")
 
 
+def test_encode_raw_pipes_frames_and_transcode_scales(tmp_path):
+    pytest.importorskip("imageio_ffmpeg")
+    import imageio_ffmpeg
+
+    frames = [np.full((48, 64, 3), 40 * i, np.uint8) for i in range(5)]
+    out = animate.encode_raw(iter([frames[0].tobytes(), *frames[1:]]), tmp_path / "a.mp4",
+                             64, 48, fps=10, crf=20, preset="ultrafast")
+    assert out.exists() and imageio_ffmpeg.count_frames_and_secs(str(out))[0] == 5
+    small = animate.transcode(out, tmp_path / "b.mp4", 32, 24, preset="ultrafast")
+    reader = imageio_ffmpeg.read_frames(str(small))
+    assert next(reader)["size"] == (32, 24)
+    reader.close()
+
+    def failing():
+        yield frames[0]
+        raise KeyError("render failed")
+
+    with pytest.raises(KeyError):  # the frame source's error, not a hung encoder
+        animate.encode_raw(failing(), tmp_path / "c.mp4", 64, 48, fps=10, preset="ultrafast")
+
+
+def _solid(i):
+    return np.full((48, 64, 3), 30 * i, np.uint8).tobytes()
+
+
+def test_raw_encoder_with_forked_workers_inside(tmp_path):
+    """Workers forked while the encoder is open inherit its pipe: with the pool inside the
+    ``with`` they exit first, so ffmpeg sees the end of the film (no hang)."""
+    pytest.importorskip("imageio_ffmpeg")
+    from concurrent.futures import ProcessPoolExecutor
+
+    import imageio_ffmpeg
+
+    with animate.RawEncoder(tmp_path / "f.mp4", 64, 48, fps=10, preset="ultrafast") as film:
+        with ProcessPoolExecutor(2) as pool:
+            for raw in animate.ordered_map(pool, _solid, range(6), ahead=4):
+                film.write(raw)
+    assert imageio_ffmpeg.count_frames_and_secs(str(film.out))[0] == 6
+
+
+def test_ordered_map_keeps_order_and_a_bounded_window():
+    import threading
+    import time
+    from concurrent.futures import ThreadPoolExecutor
+
+    submitted, lock = [], threading.Lock()
+
+    def work(i):
+        with lock:
+            submitted.append(i)
+        time.sleep(0.001 * (i % 3))
+        return i * i
+
+    with ThreadPoolExecutor(4) as pool:
+        out = []
+        for i, r in enumerate(animate.ordered_map(pool, work, range(40), ahead=5)):
+            out.append(r)
+            assert len(submitted) <= i + 1 + 5  # never more than `ahead` beyond what was taken
+    assert out == [i * i for i in range(40)]
+    with ThreadPoolExecutor(2) as pool:
+        assert list(animate.ordered_map(pool, work, [], ahead=3)) == []
+
+
 # --- vector ---------------------------------------------------------------------------
 
 @pytest.fixture
@@ -221,3 +284,52 @@ def test_seeds_isolines_and_rings():
     assert len(rings) == 3
     gx, mag = fields.gradient_field(xx.astype(float))
     assert np.allclose(np.cos(gx[10:54, 10:54]), 1, atol=1e-6) and mag.mean() > 0
+
+
+def _greedy_order(vector, paths, merge_tolerance=0.1, start=(0.0, 0.0)):
+    """optimize_paths as it was (a Python loop over the closed paths), the reference."""
+    paths = [np.asarray(q, dtype=np.float64) for q in paths if len(q) >= 2]
+    starts, ends = np.array([q[0] for q in paths]), np.array([q[-1] for q in paths])
+    closed = np.array([len(q) >= 4 and np.allclose(q[0], q[-1]) for q in paths])
+    used = np.zeros(len(paths), dtype=bool)
+    pos, out, current = np.asarray(start, dtype=np.float64), [], None
+    for _ in range(len(paths)):
+        d_start = np.linalg.norm(starts - pos, axis=1)
+        d_end = np.linalg.norm(ends - pos, axis=1)
+        for i in np.flatnonzero(closed & ~used):
+            d_start[i] = d_end[i] = float(np.min(np.linalg.norm(paths[i] - pos, axis=1)))
+        i = int(np.argmin(np.where(used, np.inf, np.minimum(d_start, d_end))))
+        used[i] = True
+        q = paths[i]
+        if closed[i]:
+            q = vector._reloop(q, pos)
+        elif d_end[i] < d_start[i]:
+            q = q[::-1]
+        if current is not None and np.linalg.norm(current[-1] - q[0]) <= merge_tolerance:
+            current = np.vstack([current, q[1:]])
+        else:
+            if current is not None:
+                out.append(current)
+            current = q
+        pos = current[-1]
+    out.append(current)
+    return out
+
+
+def test_optimize_paths_matches_the_greedy_reference(vector):
+    rng = np.random.default_rng(7)
+    paths = []
+    for _ in range(150):  # closed rings of many sizes, open walks, a few touching pairs
+        a = np.linspace(0, 2 * np.pi, int(rng.integers(5, 40)))
+        ring = np.stack([np.cos(a), np.sin(a)], 1) * rng.uniform(1, 6) + rng.uniform(0, 200, 2)
+        ring[-1] = ring[0]
+        paths.append(ring)
+        walk = rng.uniform(0, 200, 2) + np.cumsum(rng.normal(0, 2, (int(rng.integers(2, 9)), 2)), 0)
+        paths.append(walk)
+    paths += [np.array([[0.0, 0.0], [1.0, 1.0]]), np.array([[1.05, 1.0], [3.0, 2.0]]),
+              np.array([[5.0, 5.0]])]  # a single point is dropped
+    got = vector.optimize_paths(paths, start=(100.0, 100.0))
+    want = _greedy_order(vector, paths, start=(100.0, 100.0))
+    assert len(got) == len(want)
+    for a, b in zip(got, want, strict=True):
+        np.testing.assert_array_equal(a, b)

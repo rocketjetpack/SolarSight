@@ -188,22 +188,31 @@ def contrast_surface(
     sign * (mean of the image inside the label shifted by (dx, dy) pixels, over
     the disk within 0.95 R) / (disk mean), minus the same at zero shift.
     ``sign`` is +1 for features brighter than the disk (AR), -1 for darker (CH).
-    Computed for all shifts at once by FFT cross-correlation.
+    Computed for all shifts at once by FFT cross-correlation, on the label's bounding box
+    plus the shift margin only (zero outside the image, as a full-size correlation).
     """
     from scipy.signal import fftconvolve
 
     size = image.shape[0]
+    s = max_shift
     disk = (radius_grid(size) < 0.95).astype(np.float64)
     img = image.astype(np.float64) * disk
-    mask = rasterize(polygons, size).astype(np.float64)
-    # Shifting the mask by s and summing image * mask = correlation at lag s.
-    flipped = mask[::-1, ::-1]
-    numerator = fftconvolve(img, flipped, mode="full")
-    count = fftconvolve(disk, flipped, mode="full")
-    centre = size - 1  # zero lag in 'full' mode
-    s = max_shift
-    num = numerator[centre - s : centre + s + 1, centre - s : centre + s + 1]
-    den = count[centre - s : centre + s + 1, centre - s : centre + s + 1]
+    mask = rasterize(polygons, size)
+    rows, cols = np.nonzero(mask)
+    if rows.size == 0:
+        return np.full((2 * s + 1, 2 * s + 1), np.nan)
+    y0, y1, x0, x1 = rows.min(), rows.max() + 1, cols.min(), cols.max() + 1
+    template = mask[y0:y1, x0:x1].astype(np.float64)[::-1, ::-1]
+
+    def correlate(values: np.ndarray) -> np.ndarray:
+        # window [y0 - s, y1 + s) x [x0 - s, x1 + s), zero beyond the image edge; entry
+        # [dy + s, dx + s] of the result = sum over label pixels p of values[p + (dy, dx)]
+        window = np.zeros((y1 - y0 + 2 * s, x1 - x0 + 2 * s))
+        ya, yb, xa, xb = max(y0 - s, 0), min(y1 + s, size), max(x0 - s, 0), min(x1 + s, size)
+        window[ya - y0 + s : yb - y0 + s, xa - x0 + s : xb - x0 + s] = values[ya:yb, xa:xb]
+        return fftconvolve(window, template, mode="valid")
+
+    num, den = correlate(img), correlate(disk)
     disk_mean = img.sum() / disk.sum()
     with np.errstate(divide="ignore", invalid="ignore"):
         surface = sign * (num / np.where(den > 10, den, np.nan)) / disk_mean

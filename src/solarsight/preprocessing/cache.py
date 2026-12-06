@@ -119,10 +119,31 @@ def _process_frame(task: tuple[int, int, int, str]) -> tuple[dict, np.ndarray]:
         "decode_level": frame.decode_level,
         "sha256_ok": frame.sha256_ok,
         "inversion_ratio": frame.inversion_ratio,
-        "flags_static": ";".join(qc.keyword_flags(keywords)),
+        **scaling_columns(frame.scaling),
+        "flags_static": ";".join(qc.keyword_flags(keywords)
+                                 + (["unknown_byte_scaling"] if frame.scaling_error else [])),
     }
     row.update(qc.image_stats(frame.image, histogram))
     return row, histogram
+
+
+def scaling_columns(scaling) -> dict:
+    """A frame's byte scaling as frames-table columns (empty kind: the standard scaling)."""
+    if scaling is None:
+        return {"scale_kind": "", "scale_low": float("nan"), "scale_high": float("nan")}
+    return {"scale_kind": scaling.kind, "scale_low": float(scaling.low),
+            "scale_high": float(scaling.high)}
+
+
+def sample_scaling_columns(frame_row, wavelength: int) -> dict:
+    """scale_kind_<w>, scale_low_<w>, scale_high_<w> for a samples-table row, from the
+    channel's frames-table row (None: no frame; standard scaling)."""
+    kind = "" if frame_row is None else str(frame_row["scale_kind"] or "")
+    return {
+        f"scale_kind_{wavelength}": kind,
+        f"scale_low_{wavelength}": float(frame_row["scale_low"]) if kind else float("nan"),
+        f"scale_high_{wavelength}": float(frame_row["scale_high"]) if kind else float("nan"),
+    }
 
 
 def _run_workers(tasks, init_args, workers: int, progress: bool) -> list[tuple[dict, np.ndarray]]:
@@ -446,6 +467,7 @@ def build_cache(
             row[f"median_byte_{wavelength}"] = (
                 float(info["disk_median"]) if present else float("nan")
             )
+            row.update(sample_scaling_columns(info if present else None, wavelength))
             row[f"degradation_{wavelength}"] = (
                 float(info["degradation"]) if present else float("nan")
             )

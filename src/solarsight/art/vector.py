@@ -48,7 +48,6 @@ class Page:
 
 
 LETTER = Page(215.9, 279.4, 12.7)
-LETTER_LANDSCAPE = Page(279.4, 215.9, 12.7)
 
 
 def disk_to_page(page: Page, radius_mm: float | None = None,
@@ -263,12 +262,26 @@ def optimize_paths(paths: Sequence[Polyline], merge_tolerance: float = 0.1,
     pos = np.asarray(start, dtype=np.float64)
     out: list[Polyline] = []
     current: Polyline | None = None
+    # A closed path can be entered at any vertex: the unused closed paths' vertices sit in
+    # one array, so each one's nearest vertex is a single reduction (rebuilt as paths get used).
+    pool = np.flatnonzero(closed)
+
+    def gather(idx):
+        verts = np.concatenate([paths[i] for i in idx]) if len(idx) else np.zeros((0, 2))
+        return verts, np.cumsum([0] + [len(paths[i]) for i in idx[:-1]])
+
+    verts, offsets = gather(pool)
     for _ in range(len(paths)):
         d_start = np.linalg.norm(starts - pos, axis=1)
         d_end = np.linalg.norm(ends - pos, axis=1)
-        if closed.any():  # a closed path can be entered at any vertex
-            for i in np.flatnonzero(closed & ~used):
-                d_start[i] = d_end[i] = float(np.min(np.linalg.norm(paths[i] - pos, axis=1)))
+        if len(pool):
+            unused = pool[~used[pool]]
+            if 2 * len(unused) < len(pool):
+                pool, (verts, offsets) = unused, gather(unused)
+            if len(pool):
+                near = np.minimum.reduceat(np.linalg.norm(verts - pos, axis=1), offsets)
+                d_start[pool] = near
+                d_end[pool] = near
         d = np.where(used, np.inf, np.minimum(d_start, d_end))
         i = int(np.argmin(d))
         used[i] = True

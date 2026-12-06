@@ -262,3 +262,33 @@ def test_review_set_adapts_crop_size_to_fit_a_small_disk(tmp_path):
     index = json.loads((tmp_path / "r/review.json").read_text())
     assert len(index["crops"]) >= 3 and index["crop"] < 318
     assert review.default_crop(4096, 4096) == 512 and review.default_crop(400, 400) == 128
+
+
+def test_quantize_matches_the_reference_dithers():
+    rng = np.random.default_rng(2)
+    x = rng.uniform(-0.1, 1.1, (40, 50, 3)).astype(np.float32)
+    # triangular (default): as it always was, two float64 draws, rounded
+    r = np.random.default_rng(9)
+    ref = np.clip(x.astype(np.float64), 0, 1) * 255 + r.random(x.shape) - r.random(x.shape)
+    np.testing.assert_array_equal(export.quantize(x, 8, seed=9),
+                                  np.clip(np.rint(ref), 0, 255).astype(np.uint8))
+    # rectangular: one float32 draw, floored (the films' per-frame grain)
+    r = np.random.default_rng(9)
+    ref = np.floor(np.clip(x, 0, 1) * 255 + r.random(x.shape, dtype=np.float32))
+    out = export.quantize(x, 8, seed=9, noise="rpdf")
+    assert out.dtype == np.uint8 and out.shape == x.shape
+    np.testing.assert_array_equal(out, np.clip(ref, 0, 255).astype(np.uint8))
+    np.testing.assert_array_equal(out, export.quantize(x, 8, seed=9, noise="rpdf"))
+    assert not np.array_equal(out, export.quantize(x, 8, seed=10, noise="rpdf"))
+    assert export.quantize(x, 16, noise="rpdf").dtype == np.uint16
+
+
+def test_quantize_edge_values():
+    x = np.array([np.nan, np.inf, -np.inf, -0.5, 1.5, 1.0, 0.0])
+    assert export.quantize(x, 8, seed=3, noise="rpdf").tolist() == [0, 255, 0, 0, 255, 255, 0]
+    assert export.quantize(x, 8, dither=False).tolist() == [0, 255, 0, 0, 255, 255, 0]
+    tpdf = export.quantize(x, 8, seed=3)  # +-1 of noise around the clipped values
+    assert np.all(np.abs(tpdf.astype(int) - [0, 255, 0, 0, 255, 255, 0]) <= 1)
+    assert export.quantize(np.full(8, 1.0, np.float32), 8, noise="rpdf").tolist() == [255] * 8
+    with pytest.raises(ValueError):
+        export.quantize(x, 8, noise="blue")

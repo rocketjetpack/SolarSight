@@ -1,0 +1,35 @@
+# NSSC coronal-hole masks on the daily-sweep AIA frames, in the training-cache layout
+# (solarsight.config.NsscCacheConfig, built by scripts/build_nssc_cache.py).
+# Frames and normalisation are the daily cache's, which copies the CH/AR training cache's.
+# v2 (2026-11-30): frames from daily_v2, where the June 2010 - January 2011 files are decoded
+# with their own byte scaling (intensity.frame_scaling); v1 decoded them with the later one.
+
+name: nssc_v2
+masks: "/mnt/ceph/users/kmclennan/solarsight/raw/nssc/Situation Awareness Dataset/CH/CH_npy"
+frames_cache: data/processed/daily_v2
+train_cache: data/processed/scss_net_v2
+output_root: data/processed
+splits_dir: data/splits
+max_gap_hours: 12
+
+# Month blocks held out per year, on the same 4-year rotation as the CH/AR cache (2012-2015)
+# and the filament cache (2011-2022), extended to 2010, 2023 and 2024. NSSC masks start in
+# May 2010 and end in May 2024: 2010 has no validation months with data, 2024 no test months.
+splits:
+  buffer_days: 7
+  years:
+    2010: {validation: [1, 2], test: [7, 8]}
+    2011: {validation: [11, 12], test: [5, 6]}
+    2012: {validation: [5, 6], test: [11, 12]}
+    2013: {validation: [3, 4], test: [9, 10]}
+    2014: {validation: [1, 2], test: [7, 8]}
+    2015: {validation: [11, 12], test: [5, 6]}
+    2016: {validation: [5, 6], test: [11, 12]}
+    2017: {validation: [3, 4], test: [9, 10]}
+    2018: {validation: [1, 2], test: [7, 8]}
+    2019: {validation: [11, 12], test: [5, 6]}
+    2020: {validation: [5, 6], test: [11, 12]}
+    2021: {validation: [3, 4], test: [9, 10]}
+    2022: {validation: [1, 2], test: [7, 8]}
+    2023: {validation: [11, 12], test: [5, 6]}
+    2024: {validation: [5, 6], test: [11, 12]}

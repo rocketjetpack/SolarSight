@@ -1,0 +1,49 @@
+# Training settings for the general CH/AR/filament model (solarsight.config.TrainConfig), used
+# by scripts/train.py with configs/data_general.yaml. The filament recipe for every output:
+# lr 5e-4 with gradient clipping (at 512 px it raised filament tolerant F1 from 0.568 to
+# 0.607 against lr 1e-3; CH/AR models were trained at 1e-3 without clipping). Each output is
+# selected on its own metric: IoU for coronal holes and active regions, tolerant F1 for
+# filaments (annotators' outlines differ by a pixel or two, which raw IoU punishes).
+
+seed: 42
+max_epochs: 400               # ceiling only; runs normally end through the plateau rule
+batch_size: 16
+learning_rate: 0.0005
+grad_clip_norm: 1.0
+weight_decay: 0.0001
+warmup_epochs: 3              # linear warm-up, then reduce-on-plateau
+num_workers: 8
+mixed_precision: true         # bfloat16 autocast on GPU
+compile_model: true           # torch.compile the training forward pass (GPU only)
+channels_last: true           # channels-last layout: -30% step time at 512 px
+
+# The validation score is noisy epoch to epoch, so both rules below use its rolling mean
+# over smooth_epochs.
+smooth_epochs: 5
+lr_patience: 12               # halve the learning rate after 12 epochs without improvement
+lr_factor: 0.5
+min_lr: 0.000001
+stop_window: 30               # stop when the last 30 epochs' best (smoothed) score is not
+stop_min_delta: 0.002         # at least 0.002 above the best before them
+
+runs_dir: runs
+image_every: 5
+image_samples: 8              # two per cache
+
+thresholds: [0.05, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9]
+
+relaxed_tolerance_px: 1       # at 512 px (~3.5 Mm); computed for every output
+selection_metric:
+  coronal_hole: iou
+  coronal_hole_nssc: iou
+  active_region: iou
+  filament: relaxed_f1
+
+# Test-time channel ablation: other channels are treated as missing.
+ablation_subsets:
+  "all": [94, 131, 171, 193, 211, 304, 335]
+  "193_only": [193]
+  "171_only": [171]
+  "211_only": [211]
+  "171_193_211": [171, 193, 211]
+  "without_94_335": [131, 171, 193, 211, 304]

@@ -40,7 +40,10 @@ qc:
   # Accept/reject decisions from app/frame_review.py; apply with --apply-review.
   review_file: data/qc_review/scss_net_frame_review.json
   # Flags that make a frame unavailable (missing_pixels: header MISSVALS > 0).
-  exclude_flags: [header_size, header_center, header_radius, sha256_mismatch, missing_pixels]
+  # unknown_byte_scaling: a Helioviewer file from a jp2gen setup whose byte scaling isn't
+  # known (solarsight.preprocessing.intensity.frame_scaling), e.g. one July 2010 day.
+  exclude_flags: [header_size, header_center, header_radius, sha256_mismatch, missing_pixels,
+                  unknown_byte_scaling]
   rolling_window_days: 27
   outlier_z: 4.0
   saturation_flag_fraction: 0.005

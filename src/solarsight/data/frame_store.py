@@ -20,6 +20,8 @@ Guarantees:
 """
 
 import hashlib
+import multiprocessing as mp
+import os
 from datetime import UTC, datetime
 from io import BytesIO
 from pathlib import Path
@@ -170,50 +172,76 @@ class FrameStore:
 
         return frame
 
-    def verify(self) -> list[str]:
+    def verify(self, workers: int | None = None) -> list[str]:
         """Check every stored frame thoroughly. Returns a list of problems.
 
-        Decodes every file (about 0.5 s each).
+        Decodes every file (about 0.35 s each; the decode holds the GIL, so it runs in
+        ``workers`` processes, default the CPUs this process may use; 1 runs serially).
         """
         problems: list[str] = []
         if not self.root.exists():
             return problems
 
-        for sidecar_path in sorted(self.root.rglob("*.json")):
-            jp2_path = sidecar_path.with_suffix(".jp2")
-            name = self.relative(jp2_path)
+        sidecars, jp2s, temps = [], [], []
+        for directory, _, names in os.walk(self.root):  # one walk; symlinks not followed
+            for name in names:
+                path = Path(directory) / name
+                if name.endswith(".json"):
+                    sidecars.append(path)
+                if name.endswith(".jp2"):
+                    jp2s.append(path)
+                if name.endswith(TEMP_SUFFIX):
+                    temps.append(path)
+        sidecars.sort()
 
-            try:
-                frame = StoredFrame.model_validate_json(sidecar_path.read_text(encoding="utf-8"))
-            except ValueError as exc:
-                problems.append(f"{self.relative(sidecar_path)}: invalid sidecar: {exc}")
-                continue
+        workers = workers or len(os.sched_getaffinity(0))
+        if workers > 1 and len(sidecars) > 1:
+            with mp.get_context("fork").Pool(min(workers, len(sidecars))) as pool:
+                results = pool.map(_check_frame, [(self.root, p) for p in sidecars],
+                                   chunksize=4)
+        else:
+            results = [_check_frame((self.root, p)) for p in sidecars]
+        for found in results:
+            problems.extend(found)
 
-            if not jp2_path.exists():
-                problems.append(f"{name}: JP2 file is missing")
-                continue
-
-            data = jp2_path.read_bytes()
-            if hashlib.sha256(data).hexdigest() != frame.sha256:
-                problems.append(f"{name}: sha256 does not match the sidecar")
-                continue
-
-            try:
-                check_decodes(data, frame.header)
-                if HelioviewerJP2Header.from_xml(data) != frame.header:
-                    problems.append(f"{name}: embedded header does not match the sidecar")
-                if self.path_for(frame.header) != jp2_path:
-                    problems.append(f"{name}: stored at the wrong path for its DATE-OBS")
-            except ValueError as exc:
-                problems.append(f"{name}: {exc}")
-
-        for jp2_path in sorted(self.root.rglob("*.jp2")):
+        for jp2_path in sorted(jp2s):
             if not jp2_path.with_suffix(".json").exists():
                 problems.append(
                     f"{self.relative(jp2_path)}: JP2 without sidecar (incomplete write)"
                 )
 
-        for temp_path in sorted(self.root.rglob(f"*{TEMP_SUFFIX}")):
+        for temp_path in sorted(temps):
             problems.append(f"{self.relative(temp_path)}: leftover temporary file")
 
         return problems
+
+
+def _check_frame(task: tuple[Path, Path]) -> list[str]:
+    """Problems with one stored frame (``FrameStore.verify``; module level for the pool)."""
+    root, sidecar_path = task
+    store = FrameStore(root)
+    jp2_path = sidecar_path.with_suffix(".jp2")
+    name = store.relative(jp2_path)
+
+    try:
+        frame = StoredFrame.model_validate_json(sidecar_path.read_text(encoding="utf-8"))
+    except ValueError as exc:
+        return [f"{store.relative(sidecar_path)}: invalid sidecar: {exc}"]
+
+    if not jp2_path.exists():
+        return [f"{name}: JP2 file is missing"]
+
+    data = jp2_path.read_bytes()
+    if hashlib.sha256(data).hexdigest() != frame.sha256:
+        return [f"{name}: sha256 does not match the sidecar"]
+
+    problems = []
+    try:
+        check_decodes(data, frame.header)
+        if HelioviewerJP2Header.from_xml(data) != frame.header:
+            problems.append(f"{name}: embedded header does not match the sidecar")
+        if store.path_for(frame.header) != jp2_path:
+            problems.append(f"{name}: stored at the wrong path for its DATE-OBS")
+    except ValueError as exc:
+        problems.append(f"{name}: {exc}")
+    return problems

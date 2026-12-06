@@ -1,4 +1,4 @@
-"""How a film frame looks: tone, outlines, key, date stamp, triptych seams.
+"""How a film frame looks: tone, outlines, captions, date stamp, the unrolled band.
 
 Colour: AIA's false colour per channel (sunpy sdoaia<wl>; a convention, EUV has none), one
 tone curve per channel for a whole film. Outlines: a WIDTH px anti-aliased stroke over a darker
@@ -14,7 +14,7 @@ from functools import lru_cache
 import numpy as np
 import outlines as ol
 import pandas as pd
-from derotate import Disk
+from derotate import Disk, view
 
 from solarsight.art import color
 
@@ -28,9 +28,8 @@ VERSIONS = {  # name: (wavelength, outlines drawn)
     "fil-304": (304, ("filament",)),
 }
 TRIPTYCH = ("ar-171", "ch-193", "fil-304")
-PALETTES = {
+PALETTES = {  # "pale" (near-white) was tried in the pilot: holes and active regions blurred
     "cool": {"coronal_hole": "#6fd0f2", "active_region": "#a77bff", "filament": "#9cf29c"},
-    "pale": {"coronal_hole": "#bfe6ff", "active_region": "#fff1dc", "filament": "#8fe0bd"},
 }
 NAMES = {"coronal_hole": "coronal holes", "active_region": "active regions",
          "filament": "filaments"}
@@ -39,8 +38,8 @@ PALETTE, WIDTH, HALO, HALO_DARK = "cool", 1.6, 4.0, 0.7
 # active region's outline closed along the limb
 LIMB_FADE = (0.96, 0.99)
 KEY_TEXT, KEY_DIM = "#e6e0d2", "#9c968a"
-STAMP_SIZE, STAMP_TOP = 34, 18  # date/time at the top centre: px size (Fira Sans Medium), px
-SEAM = 48  # triptych seams fade to black over this many px either side
+SEAM = 48  # the 3:1 pilot triptych's seams faded over this many px (still in film.py's params)
+GLOW = (0.15, 0.9)  # probability -> glow opacity (smoothstep): faint below, full above
 
 
 def rgb(hexcolor: str) -> np.ndarray:
@@ -68,16 +67,12 @@ def shoulder(x: np.ndarray, knee: float = SHOULDER_KNEE) -> np.ndarray:
 def detail(log_intensity: np.ndarray, scale: float = 1.0) -> np.ndarray:
     """Zero-mean multi-scale local contrast in [-1, 1]: the mean over scales of the arctan of
     each pixel's local z-score (the local term of MGN, Morgan & Druckmueller 2014, Sol. Phys.
-    289, 2945). ``scale``: panel px per 1024 px."""
-    from scipy.ndimage import gaussian_filter
+    289, 2945; ``tone.mgn_local``). ``scale``: panel px per 1024 px."""
+    from solarsight.art.tone import mgn_local
 
-    intensity = 10.0 ** log_intensity.astype(np.float64)
-    acc = np.zeros_like(intensity)
-    for sigma in DETAIL_SIGMAS:
-        mu = gaussian_filter(intensity, sigma * scale)
-        sd = np.sqrt(np.maximum(gaussian_filter((intensity - mu) ** 2, sigma * scale), 1e-12))
-        acc += np.arctan(DETAIL_K * (intensity - mu) / sd)
-    return (acc / len(DETAIL_SIGMAS) / (np.pi / 2)).astype(np.float32)
+    intensity = np.power(np.float32(10), np.asarray(log_intensity, np.float32))
+    local = mgn_local(intensity, tuple(s * scale for s in DETAIL_SIGMAS), DETAIL_K)
+    return local / np.float32(np.pi / 2)
 
 
 def tone(log_intensity: np.ndarray, wl: int, params: tuple[float, float, float],
@@ -109,15 +104,34 @@ def draw_strokes(out: np.ndarray, strokes, width: float = WIDTH,
 
 
 def overlay(img: np.ndarray, t: pd.Timestamp, disk: Disk, features, predictions,
-            palette: str = PALETTE, scale: float = 1.0) -> np.ndarray:
-    """Outlines on a panel; ``scale`` multiplies line width and halo (panel px / 1024)."""
-    grid = disk.coords()
-    limb = 1 - ol.smoothstep(*LIMB_FADE, np.hypot(*grid))
+            scale: float = 1.0) -> np.ndarray:
+    """Outlines on a panel; ``scale`` multiplies line width and halo (panel px / 1024). The
+    panel's heliographic coordinates are computed once for all features."""
+    v = view(disk.coords(), t)
+    limb = (1 - ol.smoothstep(*LIMB_FADE, v.r)).astype(np.float32)
     strokes = []
     for feature in features:
-        d, fade = ol.distance(predictions, feature, t, disk, grid)
-        strokes.append((d, fade * limb, rgb(PALETTES[palette][feature])))
-    return draw_strokes(img.astype(np.float32), strokes, WIDTH * scale, HALO * scale)
+        d, fade = ol.distance(predictions, feature, t, disk, v)
+        strokes.append((d, fade * limb, rgb(PALETTES[PALETTE][feature])))
+    return draw_strokes(np.asarray(img, np.float32), strokes, WIDTH * scale, HALO * scale)
+
+
+def glow_alpha(prob: np.ndarray) -> np.ndarray:
+    """A model's probability as the opacity of a glow, (..., 1): smoothstep over GLOW."""
+    return ol.smoothstep(*GLOW, prob)[..., None]
+
+
+def glow(prob: np.ndarray, feature: str) -> np.ndarray:
+    """The glow in the feature's outline colour, (..., 3) float32."""
+    return (glow_alpha(prob) * rgb(PALETTES[PALETTE][feature])).astype(np.float32)
+
+
+def contour(prob: np.ndarray, threshold: float, width: float) -> np.ndarray:
+    """A width px line where ``prob`` crosses ``threshold`` (alpha, float32), from the
+    gradient-normalised distance to the threshold (approximate, fine for smooth maps)."""
+    gy, gx = np.gradient(prob)
+    d = (prob - threshold) / np.maximum(np.hypot(gx, gy), 1e-4)
+    return ol.stroke(d, width).astype(np.float32)
 
 
 def font_path(weight: str = "regular") -> str:
@@ -133,60 +147,21 @@ def font_path(weight: str = "regular") -> str:
     raise RuntimeError("no font with the Angstrom sign found")
 
 
-def key(wl: int, features, size: int = 1024, palette: str = PALETTE):
-    """The key, bottom left: channel, one line sample per feature (drawn exactly as on the
-    disk), and what the outlines are. Returns a function applying it to a frame (precomputed:
-    one multiply and one add per frame)."""
-    from PIL import Image, ImageDraw, ImageFont
-
-    path = font_path()
-    big, small = ImageFont.truetype(path, 17), ImageFont.truetype(path, 14)
-    row, x0, margin = 25, 30, 30
-    y = size - margin - (30 + row * len(features) + 24)
-    layer = Image.new("RGBA", (size, size), (0, 0, 0, 0))
-    draw = ImageDraw.Draw(layer)
-    draw.text((x0, y), f"SDO/AIA {wl} Å", font=big, fill=KEY_TEXT)
-    centres = []
-    for i, feature in enumerate(features):
-        yy = y + 32 + i * row
-        draw.text((x0 + 38, yy), NAMES[feature], font=big, fill=KEY_TEXT)
-        centres.append((feature, yy + 10))
-    draw.text((x0, y + 32 + row * len(features) + 6), "outlines: model predictions",
-              font=small, fill=KEY_DIM)
-    text = np.asarray(layer, np.float32) / 255
-    rows, cols = np.mgrid[0:size, 0:size].astype(np.float32)
-    strokes = []
-    for feature, yc in centres:  # a 26 px horizontal segment, as a signed distance
-        dx = np.maximum(np.maximum(x0 - cols, cols - (x0 + 26)), 0)
-        strokes.append((np.hypot(dx, rows - yc), np.ones((size, size), np.float32),
-                        rgb(PALETTES[palette][feature])))
-    # the key is linear in the frame: out = frame * mult + add
-    zero, one = np.zeros((size, size, 3), np.float32), np.ones((size, size, 3), np.float32)
-    add = draw_strokes(zero, strokes)
-    mult = draw_strokes(one, strokes) - add
-    a = text[..., 3:4]
-    mult, add = mult * (1 - a), add * (1 - a) + text[..., :3] * a
-
-    def apply(frame: np.ndarray) -> np.ndarray:
-        return frame * mult + add
-
-    return apply
-
-
 @lru_cache(maxsize=4)
-def _stamp_font(size: int = STAMP_SIZE):
+def _stamp_font(size: int):
     from PIL import ImageFont
 
     font = ImageFont.truetype(font_path("medium"), size)
     return font, max(font.getlength(d) for d in "0123456789")
 
 
-def stamp(frame: np.ndarray, t: pd.Timestamp, size: int = STAMP_SIZE,
-          top: int = STAMP_TOP) -> np.ndarray:
+def stamp(frame: np.ndarray, t: pd.Timestamp, size: int, top: int,
+          inplace: bool = False) -> np.ndarray:
     """The film time, centred at the top: the date bright, the time (UT, to the minute) in the
     key's dimmer grey, since at film speed its digits change every frame. Digits sit in cells
     of equal width, so the centred text does not shift as they change; a soft dark shadow
-    keeps it legible over the corona."""
+    keeps it legible over the corona. ``size``: px (Fira Sans Medium); ``top``: px.
+    ``inplace``: draw on ``frame`` itself (only the top rows change) instead of a copy."""
     from PIL import Image, ImageDraw, ImageFilter
 
     font, digit = _stamp_font(size)
@@ -205,20 +180,12 @@ def stamp(frame: np.ndarray, t: pd.Timestamp, size: int = STAMP_SIZE,
     both = Image.fromarray(np.rint(255 * np.maximum(*alphas)[..., 0]).astype(np.uint8))
     blur = max(5, size // 7)
     shadow = np.asarray(both.filter(ImageFilter.GaussianBlur(blur)), np.float32)[..., None] / 255
-    out = frame.copy()
+    out = frame if inplace else frame.copy()
     top = out[:height] * (1 - 0.75 * np.clip(2.5 * shadow, 0, 1))
     for a, c in zip(alphas, (KEY_TEXT, KEY_DIM)):
         top = top * (1 - a) + rgb(c) * a
     out[:height] = top
     return out
-
-
-@lru_cache(maxsize=2)
-def seams(size: int = 1024, panels: int = 3) -> np.ndarray:
-    """Per-column multiplier fading the triptych seams to black (cosine over SEAM px)."""
-    x = np.arange(panels * size) + 0.5
-    dist = np.min([np.abs(x - s) for s in range(size, panels * size, size)], axis=0)
-    return np.where(dist < SEAM, 0.5 - 0.5 * np.cos(np.pi * dist / SEAM), 1.0).astype(np.float32)
 
 
 # --- 16:9 layout for the long film (the 3:1 strip was awkward to display) -------------------
@@ -227,7 +194,7 @@ def seams(size: int = 1024, panels: int = 3) -> np.ndarray:
 CANVAS_H, CANVAS_W, PANEL = 2160, 3840, 1280
 PANEL_TOP = (CANVAS_H - PANEL) // 2
 EDGE = 60  # px: each panel fades to black at its edges (193 A's corona reaches them)
-DATE_SIZE, DATE_TOP = 64, 250
+DATE_SIZE = 64
 NAME_SIZE, WL_SIZE, FOOT_SIZE = 46, 34, 30
 
 
@@ -240,7 +207,7 @@ def edge_fade(size: int = PANEL, px: int = EDGE) -> np.ndarray:
     return np.outer(f, f).astype(np.float32)
 
 
-def captions(panels, palette: str = PALETTE, footer: str = "outlines: model predictions"):
+def captions(panels, footer: str = "outlines: model predictions"):
     """Bottom band of the 16:9 canvas: under each panel a line sample and the feature name,
     then the channel; one footer line. Returns (mult, add) for the band rows below the panels
     (frame_band * mult + add)."""
@@ -266,7 +233,7 @@ def captions(panels, palette: str = PALETTE, footer: str = "outlines: model pred
         yc = y + NAME_SIZE * 0.62
         dx = np.maximum(np.maximum(x0 - cols, cols - (x0 + swatch)), 0)
         strokes.append((np.hypot(dx, rows - yc), np.ones_like(rows),
-                        rgb(PALETTES[palette][features[0]])))
+                        rgb(PALETTES[PALETTE][features[0]])))
         label = f"SDO/AIA {wl} \u00c5"
         draw.text((cx - wl_font.getlength(label) / 2, y + 66), label, font=wl_font, fill=KEY_DIM)
     foot = footer
@@ -281,106 +248,12 @@ def captions(panels, palette: str = PALETTE, footer: str = "outlines: model pred
     return mult * (1 - a), add * (1 - a) + text[..., :3] * a
 
 
-# --- the two-year timeline (top band) ------------------------------------------------------
-# One chart, one scale (% of the visible disk), the panels' outline colours: each day's share
-# of the visible disk the model marks (faint line) and its one-rotation running mean (bold
-# line). Was three strips each on its own scale: filaments (1-3% of the disk) looked as large
-# as active regions and coronal holes (feedback). Past bright, future dim; a playhead and a
-# dot on each mean line. Light gridlines at 5, 10, 15%; years marked.
-TL_X0, TL_X1, TL_TOP, TL_H = 200, CANVAS_W - 200, 168, 218
-TL_MAX = 18.0  # % of the disk at the top (99.5% of 2024-25 days are below 16.5%)
-TL_GRID = (5, 10, 15)
+# --- the top band ------------------------------------------------------------------------
+# Its horizontal extent and the features' order (both from the two-year timeline it replaced),
+# and the date's top (px) above it.
+TL_X0, TL_X1 = 200, CANVAS_W - 200
 TL_ORDER = ("active_region", "coronal_hole", "filament")
-TL_DIM = 0.32
 TIMELINE_DATE_TOP = 34
-TL_TITLE = "share of the visible disk each model marks: daily (faint) and 27-day mean"
-TL_TITLE_SIZE = 30
-
-
-def timeline(areas: pd.DataFrame, t0: pd.Timestamp, t1: pd.Timestamp, palette: str = PALETTE):
-    """Precompute the timeline over canvas rows 0..PANEL_TOP: (bright RGB, dim RGB, x_of(t),
-    mean curves). ``areas``: time + one column per feature (fraction of the visible disk)."""
-    from PIL import Image, ImageDraw, ImageFont
-
-    ss = 2  # supersample for anti-aliasing; drawn opaque on black (the band is black)
-    band = PANEL_TOP
-    days = pd.date_range(t0.normalize(), t1.normalize(), freq="D")
-    a = areas.assign(day=pd.to_datetime(areas["time"], utc=True).dt.normalize()) \
-        .groupby("day")[list(TL_ORDER)].mean().reindex(days).interpolate(limit_direction="both")
-    a = 100 * a
-    mean = a.rolling(27, center=True, min_periods=7).mean()
-
-    def x_of(t):
-        return TL_X0 + (t - t0) / (t1 - t0) * (TL_X1 - TL_X0)
-
-    def y_of(v):
-        return TL_TOP + TL_H - np.clip(np.asarray(v, float), 0, TL_MAX) / TL_MAX * TL_H
-
-    xs = TL_X0 + ((days - t0) / (t1 - t0)).to_numpy() * (TL_X1 - TL_X0)
-    layer = Image.new("RGB", (CANVAS_W * ss, band * ss), (0, 0, 0))
-    draw = ImageDraw.Draw(layer)
-    dim = tuple(int(255 * c) for c in rgb(KEY_DIM))
-    grid = tuple(int(0.28 * v) for v in dim)
-    small = ImageFont.truetype(font_path(), 26 * ss)
-    bottom = TL_TOP + TL_H
-    for g in (0, *TL_GRID):
-        y = float(y_of(g))
-        draw.line([(TL_X0 * ss, y * ss), (TL_X1 * ss, y * ss)],
-                  fill=grid if g else tuple(int(0.5 * v) for v in dim), width=ss)
-        label = f"{g}%"
-        draw.text(((TL_X0 - 14) * ss - small.getlength(label), (y - 15) * ss), label,
-                  font=small, fill=dim)
-    curves = {}
-    for feature in TL_ORDER:  # faint daily lines under all the bold means
-        c = rgb(PALETTES[palette][feature])
-        draw.line([(x * ss, y * ss) for x, y in zip(xs, y_of(a[feature]))],
-                  fill=tuple(int(255 * 0.38 * v) for v in c), width=2 * ss, joint="curve")
-    for feature in TL_ORDER:
-        c = rgb(PALETTES[palette][feature])
-        ym = y_of(mean[feature])
-        curves[feature] = (xs, ym)
-        draw.line([(x * ss, y * ss) for x, y in zip(xs, ym)],
-                  fill=tuple(int(255 * v) for v in c), width=4 * ss, joint="curve")
-    font = ImageFont.truetype(font_path(), 32 * ss)
-    for year in range(t0.year, t1.year + 1):
-        ty = pd.Timestamp(f"{year}-01-01", tz="UTC")
-        if not t0 <= ty <= t1:
-            continue
-        x = x_of(ty)
-        draw.line([(x * ss, (TL_TOP - 8) * ss), (x * ss, (bottom + 6) * ss)], fill=grid,
-                  width=ss)
-        label = str(year)
-        w = font.getlength(label)
-        draw.text((x * ss - (w / 2 if TL_X0 < x < TL_X1 else (0 if x <= TL_X0 else w)),
-                   (bottom + 10) * ss), label, font=font, fill=dim)
-    title = ImageFont.truetype(font_path(), TL_TITLE_SIZE * ss)
-    draw.text((TL_X0 * ss, (TL_TOP - TL_TITLE_SIZE - 18) * ss), TL_TITLE, font=title, fill=dim)
-    bright = np.asarray(layer.resize((CANVAS_W, band), Image.LANCZOS), np.float32) / 255
-    return bright, bright * TL_DIM, x_of, curves
-
-
-def draw_timeline(canvas: np.ndarray, t: pd.Timestamp, tl) -> np.ndarray:
-    bright, faint, x_of, curves = tl
-    band = bright.shape[0]
-    xp = float(x_of(t))
-    cols = np.arange(CANVAS_W, dtype=np.float32)[None, :, None]
-    rows = np.arange(band, dtype=np.float32)[:, None]
-    bottom = TL_TOP + TL_H
-    # the label above, the % labels left and the year labels below stay bright; only the
-    # plot dims ahead of the playhead
-    inside = (rows[..., None] >= TL_TOP - 10) & (rows[..., None] <= bottom + 6) & \
-             (cols >= TL_X0 - 2)
-    out = canvas.copy()
-    out[:band] = np.maximum(out[:band], np.where(inside & (cols >= xp), faint, bright))
-    head = np.clip(1.6 - np.abs(cols[..., 0] - xp), 0, 1) * ((rows > TL_TOP - 14) &
-                                                              (rows < bottom + 6))
-    out[:band] = out[:band] * (1 - head[..., None]) + rgb(KEY_TEXT) * head[..., None]
-    for feature, (xs, ym) in curves.items():  # the current mean, a dot on each line
-        y = float(np.interp(xp, xs, np.nan_to_num(ym, nan=np.nanmean(ym))))
-        dot = np.clip(7.5 - np.hypot(cols[..., 0] - xp, rows - y), 0, 1)
-        c = rgb(PALETTES[PALETTE][feature])
-        out[:band] = out[:band] * (1 - dot[..., None]) + c * dot[..., None]
-    return out
 
 
 # --- the unrolled Sun (top band of the long film) -------------------------------------------
@@ -435,9 +308,9 @@ def unroll_labels(t_end: pd.Timestamp, columns: int, t_first: pd.Timestamp,
 
 
 def draw_unrolled(canvas: np.ndarray, t: pd.Timestamp, tape: np.ndarray, labels: np.ndarray,
-                  t_end: pd.Timestamp, title: np.ndarray) -> np.ndarray:
+                  t_end: pd.Timestamp, title: np.ndarray, inplace: bool = False) -> np.ndarray:
     """The band at time t: the tape window whose left edge is t (sub-pixel), the labels under
-    it, the title above."""
+    it, the title above. ``inplace``: draw on ``canvas`` itself instead of a copy."""
     q0 = (t_end - t).total_seconds() / 86400 * UNROLL_PX_DAY
     i, f = int(np.floor(q0)), np.float32(q0 - np.floor(q0))
 
@@ -447,7 +320,7 @@ def draw_unrolled(canvas: np.ndarray, t: pd.Timestamp, tape: np.ndarray, labels:
             w = np.pad(w, [(0, 0), (0, UNROLL_W + 1 - w.shape[1])] + [(0, 0)] * (a.ndim - 2))
         return (1 - f) * w[:, :-1] + f * w[:, 1:]
 
-    out = canvas.copy()
+    out = canvas if inplace else canvas.copy()
     out[:PANEL_TOP] = np.maximum(out[:PANEL_TOP], title)
     out[UNROLL_TOP:UNROLL_TOP + UNROLL_H, TL_X0:TL_X1] = window(tape)
     lab = window(labels)[..., None] * rgb(KEY_DIM)

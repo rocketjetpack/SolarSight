@@ -57,14 +57,17 @@ data/sources/magfilo/*
 .ruff_cache/
 logs/
 
-# Local Claude Code settings (machine-specific permissions); project skills are tracked
+# Local Claude Code settings (machine-specific permissions) and their temporary write files;
+# project skills are tracked
 .claude/settings.local.json
+.claude/*.tmp.*
 
-# Art folders outside the rotation film's process (nothing in art/rotation, src, scripts or
-# tests uses them): the removed pieces and studies, and the years pieces (When, Script).
-# Ignoring does not untrack files already in git: see `git rm -r --cached <dir>`.
-art/_studies/
-art/pass/
-art/passage/
-art/turning/
-art/years/
+# art/: only the rotation film's work is versioned; the other pieces stay local. Kept besides
+# art/rotation/: art/cycles/profiles.py, which computes the latitude profiles that
+# art/cycles/sketch_cycle.py (local) reads. Ignoring does not untrack files already in git:
+# see `git rm -r --cached <path>`.
+art/*
+!art/rotation/
+!art/cycles/
+art/cycles/*
+!art/cycles/profiles.py

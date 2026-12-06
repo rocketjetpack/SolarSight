@@ -24,9 +24,9 @@ from pathlib import Path
 
 import numpy as np
 
+from solarsight.data.fetching import stored_records
 from solarsight.data.frame_store import FrameStore
-from solarsight.data.gong import fit_limb, load_gray
-from solarsight.data.gong_registration import gong_to_canonical
+from solarsight.data.gong import fit_limb, gong_to_canonical, load_gray
 from solarsight.data.label_alignment import (
     flatten,
     parabolic_minimum,
@@ -78,11 +78,7 @@ def work(task):
 if __name__ == "__main__":
     args = parser.parse_args()
     manifest = load_label_manifest(args.manifest)
-    jpgs = {}
-    for line in args.gong_manifest.read_text().splitlines():
-        r = json.loads(line)
-        if r["status"] == "stored":
-            jpgs[r["file_name"]] = r["jpg"]
+    jpgs = {name: r["jpg"] for name, r in stored_records(args.gong_manifest).items()}
     tasks, skipped = [], 0
     for p in sorted(args.annotations.glob("*.json")):
         obs = FilamentObservation.model_validate_json(p.read_text())

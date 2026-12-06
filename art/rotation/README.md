@@ -23,10 +23,8 @@ with it).
 Short film (~108 s, 4K): `art/rotation/reel.py --tones-from <cycle25 run>/run.json` (`--stills` renders one frame per beat first); needs the stacks, the outline fields, the 4096 shard store for the single-Sun span, and for the filament section the MAGFiLO records, the GONG JPEGs (`data/raw/gong/magfilo/`) and the `magfilo_v1` cache.
 
 Optional:
-- `art/rotation/mock_frame.py <time> [--band=timeline|butterfly|unrolled]`: one 16:9 frame from
-  the stacks, for layout checks; `areas.py` makes the timeline's daily areas.
-- `art/rotation/pilot.py`: the 2015 pilot (single-channel films and stills, 3:1 triptych) from
-  raw synoptic files (`scripts/fetch_aia_synoptic.py`).
+- `art/rotation/mock_styles.py [time]`: one frame of each presentation style (the film's own
+  frame via `film.render`, for layout checks).
 - 4096 px frames for larger renders (single Sun at 4K, print):
   `scripts/fetch_helioviewer_jp2.py --start 2024-01 --end 2026-01 --wavelengths 171 --clock
   data/processed/rotation/30fps-30s --per-frame 1 --purpose ...` (~26 GB per channel).
@@ -53,13 +51,12 @@ checked before it lands. Sources: `solarsight.data.aia_synoptic` (JSOC synoptic 
 | File | Role |
 |---|---|
 | `stack.py` | fetch and compose month stacks (`frames.compose`), delete raw |
-| `film.py` | render the 16:9 triptych film (tape for the unrolled band, segments, joins, 1080p copy) |
-| `look.py` | tone (shoulder, optional detail), outlines' strokes, captions, date, timeline and unrolled bands |
+| `film.py` | render the 16:9 triptych film (tape for the unrolled band, segments, joins, 1080p copy); `film.setup(start, end, ...)` prepares a frame's data for other scripts (reel, mock_styles) |
+| `look.py` | tone (shoulder, optional detail), outlines' strokes, probability glow and contour, captions, date, unrolled band |
 | `outlines.py` | the models' daily outlines as signed-distance fields, carried by rotation |
-| `derotate.py` | differential rotation (Howard 1990) of disk coordinates |
-| `frames.py` | which synoptic files stand for a film frame; gap fill |
-| `bands.py`, `mock_frame.py`, `areas.py` | top-band alternatives and single-frame checks |
-| `pilot.py` | the 2015 pilot |
+| `derotate.py` | differential rotation (Howard 1990) of disk coordinates (`view`/`carry`: one grid, many sources) |
+| `frames.py` | which synoptic files stand for a film frame; gap fill (`fill`, also used by `hires.py`) |
+| `mock_styles.py` | single-frame mock-ups of presentation styles |
 | `hires.py` | film frames from the 4096 px JP2 shard store (decode, DN/s, QUALITY gaps filled) |
 | `single.py` | the single Sun at 4K, one channel (style 2) |
 | `explain.py` | the coronal-hole / active-region U-Net's real inputs, feature maps and outputs on one day |
@@ -137,3 +134,11 @@ Ideas, roughly in order of effort:
 - The single-Sun test uses one frame per film frame (no shutter average) and covers two weeks
   in 15 s; half speed (60 s per rotation) would let the 4K detail be seen, still with real
   frames (`--per-frame 2` in the fetcher).
+
+## Removed (2026-11-24)
+
+The 2015 pilot (`pilot.py`, the 3:1 triptych from raw synoptic files) and the top-band
+explorations (`mock_frame.py`, `bands.py`: the butterfly band and the first unrolled strip;
+`areas.py` and `look.timeline`: the two-year timeline) were superseded by `stack.py` +
+`film.py` and the unrolled strip (`film.build_tape`). Their runs keep copies of them
+(`outputs/art/rotation/<run>/sources/`), as does git history.

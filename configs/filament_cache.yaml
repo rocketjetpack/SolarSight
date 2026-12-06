@@ -2,7 +2,9 @@
 # (solarsight.config.FilamentCacheConfig, built by scripts/build_filament_cache.py).
 # Normalisation is copied from the CH/AR training cache so all models see the same inputs.
 
-name: magfilo_v1
+# magfilo_v2 (2026-12-03): magfilo_v1 with its January 2011 frames decoded with their own
+# byte scaling (scripts/rescale_daily_cache.py; images, labels and splits unchanged).
+name: magfilo_v2
 annotations: data/annotations/filaments/magfilo        # scripts/convert_magfilo.py
 label_manifest: data/manifests/magfilo_helioviewer.jsonl  # scripts/fetch_magfilo_aia.py
 train_cache: data/processed/scss_net_v2

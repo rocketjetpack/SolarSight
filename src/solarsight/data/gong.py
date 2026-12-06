@@ -14,7 +14,10 @@ from __future__ import annotations
 from dataclasses import dataclass
 from pathlib import Path
 
+import cv2
 import numpy as np
+
+from solarsight.preprocessing.geometry import canonical_center, canonical_radius, fit_circle
 
 
 @dataclass(frozen=True)
@@ -44,13 +47,18 @@ def load_gray(path: str | Path) -> np.ndarray:
         return np.asarray(im.convert("L"), dtype=np.float32) / 255.0
 
 
-def _fit_circle(x: np.ndarray, y: np.ndarray) -> tuple[float, float, float]:
-    """Algebraic least-squares circle (Kasa): x^2 + y^2 + D x + E y + F = 0."""
-    a = np.column_stack([x, y, np.ones_like(x)])
-    b = -(x * x + y * y)
-    (d, e, f), *_ = np.linalg.lstsq(a, b, rcond=None)
-    cx, cy = -d / 2, -e / 2
-    return float(cx), float(cy), float(np.sqrt(max(cx * cx + cy * cy - f, 0.0)))
+def gong_to_canonical(gray: np.ndarray, fit: LimbFit, size: int,
+                      matrix: np.ndarray | None = None) -> np.ndarray:
+    """Resample a GONG frame onto the canonical grid (centre and radius from the limb fit),
+    optionally applying a GONG -> AIA disk-normalised 2x3 affine."""
+    c0, r0 = canonical_center(size), canonical_radius(size)
+    m = np.eye(2) / fit.radius  # pixel -> disk: (p - c) / R
+    t = -np.array([fit.cx, fit.cy]) / fit.radius
+    if matrix is not None:
+        m, t = matrix[:, :2] @ m, matrix[:, :2] @ t + matrix[:, 2]
+    affine = np.hstack([r0 * m, (r0 * t + c0)[:, None]])  # disk -> canonical
+    return cv2.warpAffine(gray.astype(np.float32), affine, (size, size),
+                          flags=cv2.INTER_AREA, borderMode=cv2.BORDER_CONSTANT, borderValue=0)
 
 
 def fit_limb(gray: np.ndarray, **options) -> LimbFit:
@@ -85,7 +93,7 @@ def limb_fit_details(gray: np.ndarray, *, n_rays: int = 720, r_min_frac: float =
     ex = xs[np.arange(n_rays), k]
     ey = ys[np.arange(n_rays), k]
     keep = np.ones(n_rays, dtype=bool)
-    cx, cy, r = _fit_circle(ex, ey)
+    cx, cy, r = fit_circle(ex, ey)
     for _ in range(iterations):
         resid = np.hypot(ex - cx, ey - cy) - r
         sigma = float(np.std(resid[keep])) if keep.sum() > 3 else reject_px
@@ -94,7 +102,7 @@ def limb_fit_details(gray: np.ndarray, *, n_rays: int = 720, r_min_frac: float =
         if new_keep.sum() < 0.2 * n_rays:
             break
         keep = new_keep
-        cx, cy, r = _fit_circle(ex[keep], ey[keep])
+        cx, cy, r = fit_circle(ex[keep], ey[keep])
     resid = np.hypot(ex[keep] - cx, ey[keep] - cy) - r
     fit = LimbFit(cx=cx, cy=cy, radius=r, rms=float(np.sqrt(np.mean(resid ** 2))),
                   n_points=int(keep.sum()), n_rays=n_rays)

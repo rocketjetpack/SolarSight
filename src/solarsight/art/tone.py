@@ -136,6 +136,30 @@ def unsharp(x01: np.ndarray, radius: float = 2.0, amount: float = 1.0) -> Toned:
     return Toned(y.astype(np.float32), [{"step": "unsharp", "radius": radius, "amount": amount}])
 
 
+def mgn_local(
+    data: np.ndarray, sigmas: tuple[float, ...], k: float = 0.7,
+    weights: tuple[float, ...] | None = None,
+) -> np.ndarray:
+    """MGN's local term: the (weighted) mean over scales of arctan(k * local z-score), float32
+    in (-pi/2, pi/2). At each scale s (Gaussian window, px) the z-score is the pixel's
+    difference from the local mean over the local standard deviation (0 where that is 0).
+    ``data``: linear intensity, finite."""
+    b = np.asarray(data, dtype=np.float32)
+    weights = tuple(1.0 for _ in sigmas) if weights is None else tuple(weights)
+    if len(weights) != len(sigmas):
+        raise ValueError("weights and sigmas must have the same length")
+    local = np.zeros_like(b, dtype=np.float32)
+    blur = dict(ksize=(0, 0), borderType=cv2.BORDER_REFLECT)
+    for s, w in zip(sigmas, weights, strict=True):
+        mean = cv2.GaussianBlur(b, sigmaX=s, **blur)
+        diff = b - mean
+        std = np.sqrt(np.maximum(cv2.GaussianBlur(diff * diff, sigmaX=s, **blur), 0.0))
+        c = np.divide(diff, std, out=np.zeros_like(diff), where=std > 0)
+        local += w * np.arctan(k * c)
+    local /= len(sigmas)
+    return local
+
+
 def mgn(
     data: np.ndarray,
     sigmas: tuple[float, ...] = (1.25, 2.5, 5.0, 10.0, 20.0, 40.0),
@@ -161,17 +185,7 @@ def mgn(
     b = np.where(np.isfinite(b), b, 0.0).astype(np.float32)
     b = np.maximum(b, 1e-15)
     weights = tuple(1.0 for _ in sigmas) if weights is None else tuple(weights)
-    if len(weights) != len(sigmas):
-        raise ValueError("weights and sigmas must have the same length")
-    local = np.zeros_like(b, dtype=np.float32)
-    blur = dict(ksize=(0, 0), borderType=cv2.BORDER_REFLECT)
-    for s, w in zip(sigmas, weights, strict=True):
-        mean = cv2.GaussianBlur(b, sigmaX=s, **blur)
-        diff = b - mean
-        std = np.sqrt(np.maximum(cv2.GaussianBlur(diff * diff, sigmaX=s, **blur), 0.0))
-        c = np.divide(diff, std, out=np.zeros_like(diff), where=std > 0)
-        local += w * np.arctan(k * c)
-    local /= len(sigmas)
+    local = mgn_local(b, sigmas, k, weights)
     g_lo, g_hi = gamma_limits if gamma_limits is not None else (float(b.min()), float(b.max()))
     span = g_hi - g_lo if g_hi > g_lo else 1.0
     global_ = np.clip((b - g_lo) / span, 0.0, 1.0) ** (1.0 / gamma)

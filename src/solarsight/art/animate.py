@@ -159,6 +159,90 @@ def ffmpeg_exe() -> str:
     return imageio_ffmpeg.get_ffmpeg_exe()
 
 
+class RawEncoder:
+    """Pipe raw frames (bytes or uint8 (H, W, 3) arrays, in order) straight into H.264, with
+    no image files in between: for long or 4K films. ``extra``: ffmpeg output options placed
+    before the output path. Closing (leaving the ``with``) ends the film and waits for ffmpeg.
+
+    Worker processes forked while it is open inherit the pipe, and ffmpeg sees the end of the
+    film only when every copy is closed: render in a pool opened *inside* the ``with``, so the
+    pool (and its workers) end first::
+
+        with animate.RawEncoder(out, w, h, fps=30) as film:
+            with ProcessPoolExecutor(24) as pool:
+                for frame in animate.ordered_map(pool, render, ks, ahead=48):
+                    film.write(frame)
+    """
+
+    def __init__(self, out: str | Path, width: int, height: int, *, fps: float, crf: int = 16,
+                 preset: str = "slow", pix_fmt: str = "rgb24", extra: Sequence[str] = ()):
+        self.out = Path(out)
+        cmd = [ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "rawvideo", "-pix_fmt", pix_fmt,
+               "-s", f"{width}x{height}", "-r", str(fps), "-i", "-", "-c:v", "libx264",
+               "-preset", preset, "-crf", str(crf), "-pix_fmt", "yuv420p",
+               "-movflags", "+faststart", *extra, str(self.out)]
+        self.proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
+
+    def write(self, frame) -> None:
+        self.proc.stdin.write(frame if isinstance(frame, bytes)
+                              else np.ascontiguousarray(frame).tobytes())
+
+    def close(self) -> Path:
+        if not self.proc.stdin.closed:
+            self.proc.stdin.close()
+        if self.proc.wait() != 0:
+            raise RuntimeError(f"ffmpeg failed on {self.out.name}")
+        return self.out
+
+    def __enter__(self) -> RawEncoder:
+        return self
+
+    def __exit__(self, exc_type, exc, _tb) -> None:
+        if exc_type is None:
+            self.close()
+        else:  # end ffmpeg, then let the original error through
+            self.proc.stdin.close()
+            self.proc.wait()
+
+
+def encode_raw(frames: Iterable, out: str | Path, width: int, height: int, *, fps: float,
+               crf: int = 16, preset: str = "slow", pix_fmt: str = "rgb24",
+               extra: Sequence[str] = ()) -> Path:
+    """``RawEncoder`` over an iterable of frames made in this process (for frames from worker
+    processes, open the pool inside a ``RawEncoder`` instead: see there)."""
+    with RawEncoder(out, width, height, fps=fps, crf=crf, preset=preset, pix_fmt=pix_fmt,
+                    extra=extra) as film:
+        for frame in frames:
+            film.write(frame)
+    return film.out
+
+
+def transcode(src: str | Path, out: str | Path, width: int = 1920, height: int = 1080,
+              crf: int = 18, preset: str = "slow") -> Path:
+    """An H.264 copy scaled to width x height (Lanczos), e.g. a 1080p copy of a 4K film that
+    plays anywhere."""
+    subprocess.run([ffmpeg_exe(), "-y", "-loglevel", "error", "-i", str(src), "-vf",
+                    f"scale={width}:{height}:flags=lanczos", "-c:v", "libx264", "-preset", preset,
+                    "-crf", str(crf), "-pix_fmt", "yuv420p", "-movflags", "+faststart",
+                    str(out)], check=True)
+    return Path(out)
+
+
+def ordered_map(pool, fn, items: Iterable, ahead: int) -> Iterator:
+    """``pool.map(fn, items)`` in order, with at most ``ahead`` tasks submitted and not yet
+    consumed. ``Executor.map`` submits every task at once, so when the workers outpace the
+    consumer (e.g. an encoder) every finished frame waits in memory; this keeps a window."""
+    from collections import deque
+    from itertools import islice
+
+    it = iter(items)
+    pending = deque(pool.submit(fn, item) for item in islice(it, max(1, ahead)))
+    while pending:
+        result = pending.popleft().result()
+        pending.extend(pool.submit(fn, item) for item in islice(it, 1))
+        yield result
+
+
 CODECS = {
     # H.264 for sharing: needs even dimensions and 4:2:0 chroma.
     "h264": (["-c:v", "libx264", "-preset", "slow", "-pix_fmt", "yuv420p",

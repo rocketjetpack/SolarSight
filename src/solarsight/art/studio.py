@@ -219,7 +219,7 @@ class Run:
     def __enter__(self) -> Run:
         return self
 
-    def __exit__(self, exc_type, exc, tb) -> None:
+    def __exit__(self, exc_type, exc, _tb) -> None:
         status = "failed" if exc_type else "ok"
         self.write(status=status, error=None if exc is None else repr(exc))
         latest = self.studio.output_root / "latest"

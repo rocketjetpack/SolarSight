@@ -32,13 +32,24 @@ import yaml
 from torch.utils.data import DataLoader, Subset
 from torch.utils.tensorboard import SummaryWriter
 
-from solarsight.analysis.evaluate import evaluate, evaluation_report, mean_iou, mean_metric
+from solarsight.analysis.evaluate import (
+    balanced_metric,
+    by_source,
+    evaluate,
+    evaluation_report,
+    mean_iou,
+)
 from solarsight.config import DataConfig, TrainConfig
-from solarsight.data.dataset import ScssNetDataset, build_dataset
+from solarsight.data.dataset import (
+    CombinedDataset,
+    ScssNetDataset,
+    build_dataset,
+    limit_opencv_threads,
+)
 from solarsight.io import git_revision
-from solarsight.models.unet import build_model
+from solarsight.models.unet import build_model, input_memory_format
 from solarsight.preprocessing.geometry import radius_grid
-from solarsight.training.losses import bce_dice_loss
+from solarsight.training.losses import segmentation_loss
 
 PREDICTION_COLOR = (255, 220, 0)  # yellow
 DISPLAY_CHANNEL = {"coronal_hole": 193, "active_region": 171, "filament": 304}
@@ -93,6 +104,22 @@ def _truncate_history(path: Path, last_epoch: int) -> None:
         out = csv.DictWriter(file, fieldnames=list(rows[0]))
         out.writeheader()
         out.writerows(kept)
+
+
+def _append_history(path: Path, row: dict) -> None:
+    """Append one epoch row. An existing file keeps its own header (columns this row lacks
+    are left empty, new ones dropped), so resuming a run written by an older version never
+    shifts values under the wrong column."""
+    fieldnames = list(row)
+    write_header = not path.exists() or path.stat().st_size == 0
+    if not write_header:
+        with open(path, newline="") as file:
+            fieldnames = next(csv.reader(file), fieldnames)
+    with open(path, "a", newline="") as file:
+        out = csv.DictWriter(file, fieldnames=fieldnames, extrasaction="ignore")
+        if write_header:
+            out.writeheader()
+        out.writerow(row)
 
 
 def seed_everything(seed: int) -> None:
@@ -153,13 +180,14 @@ def prediction_panel(
     outline (feature colour) and the predicted outline (yellow)."""
     tiles = []
     for f, feature in enumerate(features):
-        channel = wavelengths.index(DISPLAY_CHANNEL.get(feature, wavelengths[0]))
+        base_feature = next((k for k in DISPLAY_CHANNEL if feature.startswith(k)), None)
+        channel = wavelengths.index(DISPLAY_CHANNEL.get(base_feature, wavelengths[0]))
         base = _display(item["image"][channel].numpy())
         rgb = np.repeat(base[:, :, None], 3, axis=2)
         if item["loss_mask"][f].sum() > 0:
             label = (item["target"][f].numpy() >= 0.5).astype(np.uint8)
             contours, _ = cv2.findContours(label, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_SIMPLE)
-            color = FEATURE_COLOR.get(feature, (255, 60, 230))
+            color = FEATURE_COLOR.get(base_feature, (255, 60, 230))
             cv2.drawContours(rgb, contours, -1, color, 1)
         # Only the disk is scored; predictions beyond it would just clutter the overlay.
         on_disk = radius_grid(probabilities.shape[-1]) <= 1.0
@@ -170,8 +198,17 @@ def prediction_panel(
     return np.concatenate(tiles, axis=1)
 
 
-def _pick_display_samples(dataset: ScssNetDataset, n: int) -> list[int]:
-    """Validation samples covering CH-only, AR-only and both, spread over time."""
+def _pick_display_samples(dataset: ScssNetDataset | CombinedDataset, n: int) -> list[int]:
+    """Validation samples covering CH-only, AR-only and both, spread over time; for a
+    combined dataset, about n / (number of caches) from each cache."""
+    if isinstance(dataset, CombinedDataset):
+        picks, offset, parts = [], 0, dataset.parts
+        for k, part in enumerate(parts):
+            share = n // len(parts) + (1 if k < n % len(parts) else 0)
+            if share:
+                picks += [offset + i for i in _pick_display_samples(part, share)]
+            offset += len(part)
+        return picks
     samples = dataset.reader.samples.loc[dataset.indices]
     groups = [
         samples["has_coronal_hole"] & samples["has_active_region"],
@@ -192,12 +229,13 @@ def _pick_display_samples(dataset: ScssNetDataset, n: int) -> list[int]:
 def _log_images(writer, model, dataset, picks, device, epoch, use_amp):
     model.eval()
     features = list(dataset.config.features)
+    memory_format = input_memory_format(model)
     for k, index in enumerate(picks):
         item = dataset[index]
         with torch.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=use_amp):
-            logits = model(item["image"][None].to(device))
+            logits = model(item["image"][None].to(device, memory_format=memory_format))
         probabilities = torch.sigmoid(logits.float())[0].cpu().numpy()
-        panel = prediction_panel(item, probabilities, features, dataset.reader.wavelengths)
+        panel = prediction_panel(item, probabilities, features, dataset.wavelengths)
         writer.add_image(f"predictions/{k}_{item['sample_id']}", panel, epoch, dataformats="HWC")
 
 
@@ -211,12 +249,17 @@ def train(
     run_final_evaluation: bool = True,
     overrides: dict | None = None,
     resume: bool = False,
+    init_from: str | Path | None = None,
 ) -> RunResult:
     """Train, keep the best checkpoint by the validation score (mean IoU, or tolerant F1
-    with ``selection_metric: relaxed_f1``), then evaluate it.
+    with ``selection_metric: relaxed_f1``, or each feature's own metric), then evaluate it.
 
     With ``resume=True`` the run continues from ``{run_dir}/last.pt``: the configs passed
-    should be the run's own (``scripts/train.py --resume`` reads them from config.yaml)."""
+    should be the run's own (``scripts/train.py --resume`` reads them from config.yaml).
+
+    ``init_from`` (a run directory) starts the model from that run's best.pt weights instead
+    of ``model_config["encoder_weights"]``, for fine-tuning. The architecture must match;
+    the optimizer, schedule and stopping rule start fresh."""
     run_dir = Path(train_config.runs_dir) / name
     checkpoint = None
     if resume:
@@ -228,11 +271,23 @@ def train(
                              "resumable checkpoints); it cannot be resumed")
     elif run_dir.exists() and any(run_dir.iterdir()):
         raise FileExistsError(f"{run_dir} already exists; choose another --name")
+    initial = None
+    if init_from is not None and not resume:  # a resumed run's last.pt holds its weights
+        initial = torch.load(Path(init_from) / "best.pt", map_location="cpu", weights_only=False)
     run_dir.mkdir(parents=True, exist_ok=True)
     seed_everything(train_config.seed)
     device = "cuda" if torch.cuda.is_available() else "cpu"
     use_amp = device == "cuda" and train_config.mixed_precision
     features = list(data_config.features)
+    keys = train_config.selection_keys(features)  # {feature: selection metric}
+    metric = train_config.selection_name
+    unknown = set(train_config.region_loss) - set(features)
+    if unknown:
+        raise ValueError(f"region_loss names outputs the model doesn't have: {sorted(unknown)}")
+    region_losses = [train_config.region_loss.get(f, "dice") for f in features]
+    loss_options = {"tolerance_px": train_config.loss_tolerance_px,
+                    "cldice_iterations": train_config.cldice_iterations,
+                    "cldice_weight": train_config.cldice_weight}
 
     model_config = {**model_config, "classes": len(features)}
     if resume:
@@ -248,6 +303,9 @@ def train(
                     "device": device,
                     "overrides": overrides or {},
                     "limit": limit,  # training subset size, restored on resume
+                    "init_from": None if initial is None else {
+                        "run": str(init_from), "epoch": initial.get("epoch"),
+                        "val_score": initial.get("val_score")},
                     "data": json.loads(data_config.model_dump_json()),
                     "model": model_config,
                     "train": json.loads(train_config.model_dump_json()),
@@ -261,6 +319,7 @@ def train(
     test_set = build_dataset(data_config, "test")
     if limit is not None:
         train_set = Subset(train_set, range(min(limit, len(train_set))))
+    limit_opencv_threads()  # before any loader forks its workers
     loader = DataLoader(
         train_set,
         batch_size=train_config.batch_size,
@@ -279,6 +338,7 @@ def train(
         shuffle=False,
         num_workers=train_config.num_workers,
         persistent_workers=train_config.num_workers > 0,
+        pin_memory=device == "cuda",
         prefetch_factor=train_config.prefetch_factor if train_config.num_workers > 0 else None,
     )
 
@@ -288,8 +348,14 @@ def train(
         encoder_name=model_config["encoder_name"],
         encoder_weights=model_config["encoder_weights"],
     ).to(device)
+    memory_format = torch.contiguous_format
+    if train_config.channels_last:
+        memory_format = torch.channels_last
+        model = model.to(memory_format=memory_format)
     if checkpoint is not None:
         model.load_state_dict(checkpoint["model"])
+    elif initial is not None:
+        model.load_state_dict(initial["model"])  # strict: the architectures must match
     # Compiled for the training step only; `model` (same parameters) is used for
     # evaluation and checkpoints, so state_dict keys carry no "_orig_mod." prefix.
     train_forward = (
@@ -339,15 +405,21 @@ def train(
         start = time.time()
         totals = {"loss": 0.0, **{f"loss_{f}": 0.0 for f in features}}
         batches = 0
+        # Time blocked waiting for the next batch: high means the data workers, not the GPU,
+        # set the pace (every step ends in a GPU sync, loss.item(), so this is pure waiting).
+        data_wait = 0.0
         optimizer.zero_grad(set_to_none=True)
+        fetch_start = time.perf_counter()
         for batch in loader:
-            image = batch["image"].to(device, non_blocking=True)
+            data_wait += time.perf_counter() - fetch_start
+            image = batch["image"].to(device, non_blocking=True, memory_format=memory_format)
             target = batch["target"].to(device, non_blocking=True)
             mask = batch["loss_mask"].to(device, non_blocking=True)
             with torch.autocast(device_type="cuda", dtype=torch.bfloat16, enabled=use_amp):
                 logits = train_forward(image)
             logits = logits.float()
-            loss = bce_dice_loss(logits, target, mask)
+            loss = segmentation_loss(logits, target, mask, region=region_losses,
+                                     weighting=train_config.loss_weighting, **loss_options)
             group_start = batches - batches % accum
             group_size = min(accum, batches_per_epoch - group_start)
             (loss / group_size).backward()
@@ -363,16 +435,36 @@ def train(
             totals["loss"] += loss.item()
             with torch.no_grad():
                 for f, feature in enumerate(features):
-                    totals[f"loss_{feature}"] += bce_dice_loss(
-                        logits[:, f : f + 1], target[:, f : f + 1], mask[:, f : f + 1]
+                    totals[f"loss_{feature}"] += segmentation_loss(
+                        logits[:, f : f + 1], target[:, f : f + 1], mask[:, f : f + 1],
+                        region=region_losses[f], **loss_options,
                     ).item()
             batches += 1
+            fetch_start = time.perf_counter()
         train_means = {k: v / max(batches, 1) for k, v in totals.items()}
+        train_seconds = time.time() - start
 
-        val_metrics = evaluate(model, val_set, train_config, device, loader=val_loader)
+        # Only the 0.5 threshold is read during training (the full threshold sweep is for the
+        # final evaluation); each threshold is counted independently, so values are unchanged.
+        val_start = time.time()
+        val_metrics = evaluate(model, val_set, train_config, device, loader=val_loader,
+                               thresholds=[0.5])
         disk = val_metrics.summary(0.5, region="disk")
         central = val_metrics.summary(0.5, region="central")
-        score = mean_metric(disk, train_config.selection_metric)
+        # Mean over features; with several caches, over (cache, feature) pairs, so a small
+        # cache counts as much as a large one in checkpoint selection and the plateau rules.
+        score = balanced_metric(val_metrics, val_set.sources, 0.5, key=keys)
+        # Val IoU (disk, 0.5) per cache of an output several caches train (an output only
+        # one cache trains is already val_iou_<output>).
+        per_source = {}
+        if len(val_set.sources) > 1:
+            parts = {source: sub.summary(0.5, region="disk")
+                     for source, sub in by_source(val_metrics, val_set.sources).items()}
+            for feature in features:
+                scores = {source: summary[feature]["iou"] for source, summary in parts.items()
+                          if np.isfinite(summary[feature]["iou"])}
+                if len(scores) > 1:
+                    per_source.update({f"{feature}_{s}": v for s, v in scores.items()})
         smoothed = stopper.update(score if np.isfinite(score) else 0.0)
         lr = optimizer.param_groups[0]["lr"]
         if epoch > train_config.warmup_epochs:
@@ -387,31 +479,37 @@ def train(
                     value = summary[feature].get(key, float("nan"))
                     if np.isfinite(value):
                         writer.add_scalar(f"val_{region}/{feature}_{key}", value, epoch)
-        metric = train_config.selection_metric
+        for key, value in per_source.items():
+            writer.add_scalar(f"val_by_source/{key}_iou", value, epoch)
         writer.add_scalar(f"val/mean_{metric}", score, epoch)
         writer.add_scalar(f"val/mean_{metric}_smoothed", smoothed, epoch)
         writer.add_scalar("lr", lr, epoch)
         if epoch == 1 or epoch % train_config.image_every == 0:
             _log_images(writer, model, val_set, picks, device, epoch, use_amp)
+        val_seconds = time.time() - val_start
 
         row = {"epoch": epoch, "seconds": round(time.time() - start, 1), **train_means,
                "lr": lr, f"val_mean_{metric}": score, f"val_mean_{metric}_smoothed": smoothed,
                **{f"val_iou_{f}": disk[f]["iou"] for f in features},
+               **{f"val_iou_{key}": value for key, value in per_source.items()},
                **{f"val_relaxed_f1_{f}": disk[f]["relaxed_f1"] for f in features
-                  if "relaxed_f1" in disk[f]}}
-        write_header = not history_path.exists()
-        with open(history_path, "a", newline="") as file:
-            out = csv.DictWriter(file, fieldnames=list(row))
-            if write_header:
-                out.writeheader()
-            out.writerow(row)
+                  if "relaxed_f1" in disk[f]},
+               "train_seconds": round(train_seconds, 1),
+               "data_wait_seconds": round(data_wait, 1),
+               "val_seconds": round(val_seconds, 1)}
+        _append_history(history_path, row)
         print(f"epoch {epoch:3d}  loss {train_means['loss']:.4f}  val mean {metric} {score:.4f} "
               f"(smoothed {smoothed:.4f})  lr {lr:.1e}  "
-              + "  ".join(f"{f} {disk[f]['iou']:.3f}" for f in features)
-              + f"  ({row['seconds']} s)", flush=True)
+              + "  ".join(f"{f} {disk[f]['iou']:.3f}"
+                          + (f" (F1 {disk[f][keys[f]]:.3f})" if keys[f] != "iou" else "")
+                          for f in features)
+              + "".join(f"  {key} {value:.3f}" for key, value in per_source.items())
+              + f"  ({row['seconds']} s: train {row['train_seconds']}, data wait "
+              f"{row['data_wait_seconds']}, val {row['val_seconds']})", flush=True)
 
         weights = {"model": model.state_dict(), "epoch": epoch, "val_score": score,
-                   "selection_metric": metric, "val_mean_iou": mean_iou(disk),
+                   "selection_metric": train_config.selection_metric,
+                   "val_mean_iou": mean_iou(disk),
                    "model_config": model_config}
         if score > best_score:
             best_score, best_epoch = score, epoch
@@ -446,9 +544,10 @@ def train(
                 "features": ",".join(features),
                 "image_size": data_config.image_size,
                 "lr": train_config.learning_rate,
+                "loss": f"{train_config.loss_weighting}:{','.join(region_losses)}",
             },
             {
-                f"hparam/val_mean_{train_config.selection_metric}": best_score,
+                f"hparam/val_mean_{metric}": best_score,
                 "hparam/test_mean_iou": mean_iou(chosen),
                 **{f"hparam/test_iou_{f}": chosen[f]["iou"] for f in features},
             },

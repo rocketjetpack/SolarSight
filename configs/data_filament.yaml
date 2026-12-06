@@ -2,7 +2,7 @@
 # The cache is built by scripts/build_filament_cache.py from configs/filament_cache.yaml, with
 # the CH/AR cache's normalisation, so inputs are identical to configs/data.yaml's.
 
-cache: data/processed/magfilo_v1
+cache: data/processed/magfilo_v2   # v2: January 2011 frames with their own byte scaling
 image_size: 512
 features: [filament]
 

@@ -27,6 +27,19 @@ a single new image at inference time. The steps, per frame:
 
 Every step is a monotonic function of the byte value, so the chain is a
 256-entry lookup table per frame.
+
+Early files. Helioviewer's first AIA files (June 2010 - 31 January 2011) were made at
+LMSAL with jp2gen 0.8, ``hv_aia_list2jp2_gs.pro`` (22 April 2010) and the setup
+``hvs_default_aia.pro`` (v1.0): ``img = (img > 0) < dataMax`` in DN (no exposure
+normalisation), then ``bytscl(alog10(img), /nan)`` (sqrt for 171) with no MIN/MAX, so each
+image is scaled between its own extremes. Non-positive pixels become -Inf, treated as missing
+(byte 0); the data are integer DN, so the scale starts at 1 DN and ends at dataMax, or at the
+image maximum (header DATAMAX) when that is lower. ``frame_scaling`` reads this from a file's
+embedded header. Checked on the 1,365 such files in the daily sweep: the inverted image
+reproduces the header's DATAMEDN and DATAMEAN to ~1% for 171, 193, 211 and 304 (median
+ratios 0.99-1.01); 94, 131 and 335 to 3-20% (low counts; the later files check no better
+there). Their log span is 1.0-1.8x the later setup's (193: 3.74 decades over 255 bytes, not
+2.10), so inverting them with HV_SCALING compressed their contrast to as little as 56%.
 """
 
 from dataclasses import dataclass
@@ -41,7 +54,7 @@ from pydantic import BaseModel
 
 @dataclass(frozen=True)
 class HelioviewerScaling:
-    kind: Literal["log10", "aia171"]
+    kind: Literal["log10", "aia171", "sqrt"]
     low: float  # DN/s at byte 0
     high: float  # DN/s at byte 255
 
@@ -58,15 +71,77 @@ HV_SCALING: dict[int, HelioviewerScaling] = {
     335: HelioviewerScaling("log10", 0.4, 80.0),
 }
 
+# The setups whose files HV_SCALING describes (later files carry no setup keyword at all).
+STANDARD_SETUPS = {"", "hvs_version5.pro", "hvs_version5_aia.pro"}
+# The early setup (see the module docstring): hvs_default_aia.pro v1.0, dataMax in DN; sqrt
+# for 171, log10 for the others; dataMin 0.
+EARLY_SETUP = "hvs_default_aia.pro"
+EARLY_DATA_MAX: dict[int, float] = {
+    94: 800.0, 131: 1900.0, 171: 3500.0, 193: 5500.0, 211: 3500.0, 304: 3500.0, 335: 3500.0,
+}
+EARLY_SQRT = {171}
+
 _BYTES = np.arange(256, dtype=np.float64)
 
 
-def bytes_to_dn_per_s(values: np.ndarray, wavelength: int) -> np.ndarray:
-    """Invert Helioviewer's byte scaling: bytes (may be fractional) -> DN/s."""
-    scaling = HV_SCALING[wavelength]
+class UnknownScaling(ValueError):
+    """A Helioviewer file made with a jp2gen setup whose byte scaling isn't known here."""
+
+
+def frame_scaling(wavelength: int, keywords: dict[str, str]) -> HelioviewerScaling | None:
+    """The byte scaling of one Helioviewer file, from its embedded FITS keywords: None for
+    the standard files (``HV_SCALING``), a per-file scaling in DN/s for early-setup files.
+    Raises ``UnknownScaling`` for any other setup or an early file without EXPTIME."""
+    setup = (keywords.get("HV_HVS_DETAILS_FILENAME") or "").strip()
+    if setup in STANDARD_SETUPS:
+        return None
+    if setup != EARLY_SETUP or wavelength not in EARLY_DATA_MAX:
+        raise UnknownScaling(f"jp2gen setup {setup!r} for {wavelength} Å")
+    try:
+        exptime = float(keywords["EXPTIME"])
+    except (KeyError, ValueError) as error:
+        raise UnknownScaling(f"{setup}: no EXPTIME") from error
+    if not exptime > 0:
+        raise UnknownScaling(f"{setup}: EXPTIME {exptime}")
+    top = EARLY_DATA_MAX[wavelength]
+    try:
+        datamax = float(keywords.get("DATAMAX", "nan"))
+    except ValueError:
+        datamax = float("nan")
+    if np.isfinite(datamax) and 1.0 < datamax < top:
+        top = datamax
+    # bytscl: byte b holds the values in [b, b + 1) / 256 of the scaled range; its centre,
+    # (b + 0.5) / 256, puts byte 0 at 0.5 / 256 and byte 255 at 255.5 / 256 of the range.
+    if wavelength in EARLY_SQRT:  # sqrt(DN) from 0 to sqrt(top)
+        root = np.sqrt(top)
+        return HelioviewerScaling("sqrt", (0.5 / 256 * root) ** 2 / exptime,
+                                  (255.5 / 256 * root) ** 2 / exptime)
+    span = np.log10(top)  # log10(DN) from 0 (1 DN) to log10(top)
+    return HelioviewerScaling("log10", 10.0 ** (0.5 / 256 * span) / exptime,
+                              10.0 ** (255.5 / 256 * span) / exptime)
+
+
+def scaling_from_columns(kind, low, high) -> HelioviewerScaling | None:
+    """A frame's scaling from its cache columns (scale_kind_<w>, scale_low_<w>,
+    scale_high_<w>); None (standard) when the kind is empty or missing, as in caches built
+    before per-frame scalings."""
+    if kind is None or (isinstance(kind, float) and np.isnan(kind)) or kind == "":
+        return None
+    return HelioviewerScaling(str(kind), float(low), float(high))
+
+
+def bytes_to_dn_per_s(
+    values: np.ndarray, wavelength: int, scaling: HelioviewerScaling | None = None
+) -> np.ndarray:
+    """Invert Helioviewer's byte scaling: bytes (may be fractional) -> DN/s. ``scaling``
+    overrides the channel's standard one (``frame_scaling``)."""
+    scaling = HV_SCALING[wavelength] if scaling is None else scaling
     b = np.asarray(values, dtype=np.float64)
     if scaling.kind == "aia171":
         return (1.0 + 39.0 * b / 255.0) ** 2 + 5.0
+    if scaling.kind == "sqrt":
+        root_low, root_high = np.sqrt(scaling.low), np.sqrt(scaling.high)
+        return (root_low + b / 255.0 * (root_high - root_low)) ** 2
     log_low, log_high = np.log10(scaling.low), np.log10(scaling.high)
     return 10.0 ** (log_low + b / 255.0 * (log_high - log_low))
 
@@ -140,20 +215,24 @@ class ChannelNorm(BaseModel):
 
 
 def relative_log(
-    wavelength: int, median_byte: float, harmonization: np.ndarray | None = None
+    wavelength: int,
+    median_byte: float,
+    harmonization: np.ndarray | None = None,
+    scaling: HelioviewerScaling | None = None,
 ) -> np.ndarray:
     """256-entry table: byte -> log10(DN/s / on-disk median DN/s), before clipping.
 
     ``median_byte`` is the frame's on-disk median in its own (unharmonised)
-    bytes; the median commutes with the monotonic mapping.
+    bytes; the median commutes with the monotonic mapping. ``scaling``: the frame's own
+    byte scaling when it isn't the channel's standard one (``frame_scaling``).
     """
     b = _BYTES if harmonization is None else np.asarray(harmonization, dtype=np.float64)
     if harmonization is None:
         median = median_byte
     else:
         median = float(np.interp(median_byte, _BYTES, b))
-    dn = bytes_to_dn_per_s(b, wavelength)
-    reference = float(bytes_to_dn_per_s(np.array([median]), wavelength)[0])
+    dn = bytes_to_dn_per_s(b, wavelength, scaling)
+    reference = float(bytes_to_dn_per_s(np.array([median]), wavelength, scaling)[0])
     return np.log10(dn / reference)
 
 
@@ -162,13 +241,14 @@ def build_lut(
     median_byte: float,
     norm: ChannelNorm | None,
     harmonization: np.ndarray | None = None,
+    scaling: HelioviewerScaling | None = None,
 ) -> np.ndarray:
     """256-entry float32 table: Helioviewer byte -> normalised value for the model.
 
     With ``norm`` None the table holds the unclipped relative log values
-    (used to compute the normalisation constants).
+    (used to compute the normalisation constants). ``scaling``: see ``relative_log``.
     """
-    y = relative_log(wavelength, median_byte, harmonization)
+    y = relative_log(wavelength, median_byte, harmonization, scaling)
     if norm is None:
         return y.astype(np.float32)
     y = np.clip(y, norm.floor, norm.ceil)

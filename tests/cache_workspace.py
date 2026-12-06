@@ -22,7 +22,7 @@ from solarsight.models.annotations import (
 )
 from solarsight.models.frames import AnnotationFrameRecord
 from solarsight.models.helioviewer import AIA_SOURCE_IDS, HelioviewerImage, HelioviewerJP2Header
-from solarsight.preprocessing.intensity import bytes_to_dn_per_s
+from solarsight.preprocessing.intensity import EARLY_DATA_MAX, EARLY_SETUP, bytes_to_dn_per_s
 
 REPO = Path(__file__).resolve().parents[1]
 TABLE = REPO / "data/calibration/aiapy.aia_V10_20201119_190000_response_table.txt"
@@ -47,8 +47,35 @@ def frame_image(feature: str) -> np.ndarray:
     return image
 
 
-def build_workspace(root: Path) -> tuple[Path, PreprocessConfig]:
-    """Write the synthetic inputs into ``root``; return ``root`` and a matching config."""
+def early_encode(image: np.ndarray, wavelength: int, exptime: float) -> tuple[np.ndarray, dict]:
+    """The scene of a standard-scaled byte image as Helioviewer's first files encoded it
+    (hvs_default_aia.pro with hv_aia_list2jp2_gs.pro): DN (not DN/s) clipped to (0, dataMax],
+    then bytscl(alog10) between the image's own extremes (sqrt for 171). Two pixels are set to
+    0 and 1 DN, as in real integer-DN images. Returns the bytes and the header keywords."""
+    dn = bytes_to_dn_per_s(image, wavelength) * exptime
+    dn[0, 0], dn[0, 1] = 0.0, 1.0
+    dn = np.round(dn)  # integer DN, as in the real data
+    top = min(EARLY_DATA_MAX[wavelength], float(dn.max()))
+    clipped = np.minimum(dn, top)
+    if wavelength == 171:
+        scaled = np.sqrt(clipped) / np.sqrt(top)
+    else:
+        positive = clipped > 0
+        scaled = np.zeros_like(clipped)
+        scaled[positive] = np.log10(clipped[positive]) / np.log10(top)
+    encoded = np.clip(np.floor(scaled * 255.9999), 0, 255).astype(np.uint8)
+    keywords = {"HV_HVS_DETAILS_FILENAME": EARLY_SETUP, "HV_JP2GEN_VERSION": "0.8",
+                "DATAMAX": str(float(dn.max())), "DATAMEAN": str(float(dn.mean()))}
+    return encoded, keywords
+
+
+def build_workspace(
+    root: Path, early: frozenset[tuple[int, int]] = frozenset()
+) -> tuple[Path, PreprocessConfig]:
+    """Write the synthetic inputs into ``root``; return ``root`` and a matching config.
+
+    ``early``: (time index, wavelength) of frames to store as Helioviewer's first files
+    encoded them (``early_encode``), showing the same scene."""
     store = FrameStore(root / "store")
     (root / "annotations/ch").mkdir(parents=True)
     (root / "annotations/ar").mkdir(parents=True)
@@ -73,14 +100,16 @@ def build_workspace(root: Path) -> tuple[Path, PreprocessConfig]:
         for wavelength in WAVELENGTHS:
             image = frame_image(feature)
             exptime = 2.0
+            extra = {"DATAMEAN": str(bytes_to_dn_per_s(image, wavelength).mean() * exptime)}
+            if (k, wavelength) in early:
+                image, extra = early_encode(image, wavelength, exptime)
             fits = make_fits(
                 wavelength,
                 date_obs_text(time),
                 NAXIS1=str(SIZE), NAXIS2=str(SIZE),
                 CRPIX1=str(CX + 1), CRPIX2=str(SIZE - CY),
                 CDELT1="0.6", CDELT2="0.6", CROTA2="0.0", R_SUN=str(R),
-                EXPTIME=str(exptime), LVL_NUM="1.5", MISSVALS="0", NSATPIX="0",
-                DATAMEAN=str(bytes_to_dn_per_s(image, wavelength).mean() * exptime),
+                EXPTIME=str(exptime), LVL_NUM="1.5", MISSVALS="0", NSATPIX="0", **extra,
             )
             jp2 = make_jp2(fits, array=image)
             header = HelioviewerJP2Header.from_xml(jp2)

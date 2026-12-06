@@ -11,20 +11,23 @@ blended linearly in time; with nothing within 12 h it holds the last good frame.
 
 from __future__ import annotations
 
+import threading
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
 import pandas as pd
-from derotate import Disk, sample, warp
+from derotate import Disk
+from frames import GAP_MAX, fill
 
-from solarsight.art.extremes import degradation_factors
+from solarsight.art.extremes import degradation_by_day
 from solarsight.data.aia_synoptic import EXCLUDE_MASK
 from solarsight.data.shards import ShardStore
 from solarsight.preprocessing.decode import decode_jp2, read_embedded_fits_keywords
 from solarsight.preprocessing.intensity import bytes_to_dn_per_s
 
-GAP_MAX = pd.Timedelta(hours=12)
+HEADER_BYTES = 65536  # read for a frame's QUALITY (its XML header), not the whole JP2
 
 
 class Hires:
@@ -35,9 +38,7 @@ class Hires:
         self.store, self.wl, self.epoch, self.dt = ShardStore(store), wl, epoch, dt
         self.start, self.end = start, end
         self.index = self._index()
-        days = pd.date_range(start.normalize() - pd.Timedelta(days=2),
-                             end.normalize() + pd.Timedelta(days=2))
-        self.deg = dict(zip(days, degradation_factors(wl, [d.to_pydatetime() for d in days])))
+        self.deg = degradation_by_day(wl, start, end)
 
     def _index(self) -> pd.DataFrame:
         lo, hi = self.start - GAP_MAX, self.end + GAP_MAX
@@ -49,12 +50,30 @@ class Hires:
         m = pd.concat(parts, ignore_index=True)
         m = m[(m["target"] >= lo) & (m["target"] < hi)].copy()
         m["k"] = ((m["target"] - self.epoch) / self.dt).round().astype(int)
+        local, opened = threading.local(), []
 
         def quality(key: str) -> int:
-            return int(read_embedded_fits_keywords(self.store.read(key)).get("QUALITY", 0))
+            """QUALITY from the start of the member (a JP2's XML header ends within ~7 KB of
+            its ~1.1 MB), not the whole file; the whole file if the header runs past it."""
+            shard, member = key.split("/", 1)
+            zips = local.__dict__.setdefault("zips", {})
+            if shard not in zips:  # one handle per thread and shard
+                zips[shard] = zipfile.ZipFile(self.store.shard_path(shard))
+                opened.append(zips[shard])
+            with zips[shard].open(member) as f:
+                head = f.read(HEADER_BYTES)
+            try:
+                kw = read_embedded_fits_keywords(head)
+            except ValueError:
+                kw = read_embedded_fits_keywords(self.store.read(key))
+            return int(kw.get("QUALITY", 0))
 
-        with ThreadPoolExecutor(16) as pool:
-            m["quality"] = list(pool.map(quality, m["key"]))
+        try:
+            with ThreadPoolExecutor(16) as pool:
+                m["quality"] = list(pool.map(quality, m["key"]))
+        finally:
+            for z in opened:
+                z.close()
         m["good"] = (m["quality"] & EXCLUDE_MASK) == 0
         return m.set_index("k").sort_index()[["key", "time", "quality", "good"]]
 
@@ -98,22 +117,5 @@ class Hires:
                 j -= 1
             dn, disk, ft = self.observed(j, size)
             return np.log10(np.maximum(dn, 1e-3)), disk, ft, "held"
-        sources = [self.observed(j, size) for j in near]
-        disk = sources[0][1]
-        grid = disk.coords()
-        on = np.hypot(*grid) < 1
-        if len(sources) == 2:
-            span = (sources[1][2] - sources[0][2]).total_seconds()
-            weights = [(sources[1][2] - t).total_seconds() / span,
-                       (t - sources[0][2]).total_seconds() / span]
-        else:
-            weights = [1.0]
-        num, den, plain = (np.zeros((size, size), np.float32) for _ in range(3))
-        for (dn, d, ft), wt in zip(sources, weights):
-            rot = sample(dn, warp(disk, t, d, ft, grid), fill=np.nan)
-            seen = on & np.isfinite(rot)
-            num += np.where(seen, wt * rot, 0)
-            den += wt * seen
-            plain += wt * dn
-        out = np.where(den > 1e-6, num / np.maximum(den, 1e-6), plain / sum(weights))
+        out, disk = fill(t, [self.observed(j, size) for j in near], np.float32)
         return np.log10(np.maximum(out, 1e-3)).astype(np.float32), disk, t, "filled"

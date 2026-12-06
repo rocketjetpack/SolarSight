@@ -1,0 +1,3308 @@
+{
+  "features": [
+    "coronal_hole",
+    "coronal_hole_nssc",
+    "active_region",
+    "filament"
+  ],
+  "selection_metric": {
+    "coronal_hole": "iou",
+    "coronal_hole_nssc": "iou",
+    "active_region": "iou",
+    "filament": "relaxed_f1"
+  },
+  "thresholds_chosen_on_validation": {
+    "coronal_hole": 0.2,
+    "coronal_hole_nssc": 0.5,
+    "active_region": 0.4,
+    "filament": 0.4
+  },
+  "validation": {
+    "t0.5": {
+      "disk": {
+        "coronal_hole": {
+          "images": 66,
+          "iou": 0.6614614678836689,
+          "dice": 0.7714466977465199,
+          "iou_pooled": 0.6885900890614296,
+          "precision": 0.8366451355130852,
+          "recall": 0.7955494299065815,
+          "area_ratio": 0.926421872138035,
+          "relaxed_precision": 0.873552196399636,
+          "relaxed_recall": 0.8402619770274092,
+          "relaxed_f1": 0.819520404010748,
+          "relaxed_f1_pooled": 0.8565837614887011
+        },
+        "coronal_hole_nssc": {
+          "images": 604,
+          "iou": 0.651039793186227,
+          "dice": 0.778261409749119,
+          "iou_pooled": 0.6863833388631009,
+          "precision": 0.8100234828906238,
+          "recall": 0.818076405944307,
+          "area_ratio": 1.0175335508041357,
+          "relaxed_precision": 0.8529347830154372,
+          "relaxed_recall": 0.8503961571476891,
+          "relaxed_f1": 0.8206200759370872,
+          "relaxed_f1_pooled": 0.8516635783114014
+        },
+        "active_region": {
+          "images": 91,
+          "iou": 0.6973972751919144,
+          "dice": 0.8185983514057255,
+          "iou_pooled": 0.6976650661430945,
+          "precision": 0.8223179788571642,
+          "recall": 0.8215050594501487,
+          "area_ratio": 1.0084794981995586,
+          "relaxed_precision": 0.8641325050336676,
+          "relaxed_recall": 0.8683412757568431,
+          "relaxed_f1": 0.8648171581787092,
+          "relaxed_f1_pooled": 0.8662317781242367
+        },
+        "filament": {
+          "images": 142,
+          "iou": 0.2675591843482055,
+          "dice": 0.40493166326357527,
+          "iou_pooled": 0.3084671864501815,
+          "precision": 0.48471774928601813,
+          "recall": 0.45897253328155,
+          "area_ratio": 0.9330543933054394,
+          "relaxed_precision": 0.6438217779668226,
+          "relaxed_recall": 0.5613092541049043,
+          "relaxed_f1": 0.5243731829517053,
+          "relaxed_f1_pooled": 0.5997407955644475
+        }
+      },
+      "central": {
+        "coronal_hole": {
+          "images": 66,
+          "iou": 0.6747998508352839,
+          "dice": 0.7813234458177675,
+          "iou_pooled": 0.7075864683355088,
+          "precision": 0.8460379554825301,
+          "recall": 0.8121664017246366,
+          "area_ratio": 0.935546308449483,
+          "relaxed_precision": 0.8826439555288864,
+          "relaxed_recall": 0.8559498233582453,
+          "relaxed_f1": 0.8294264630948499,
+          "relaxed_f1_pooled": 0.8690919604081014
+        },
+        "coronal_hole_nssc": {
+          "images": 603,
+          "iou": 0.6258670671713344,
+          "dice": 0.7582904334311786,
+          "iou_pooled": 0.6650574059955137,
+          "precision": 0.8027106130313324,
+          "recall": 0.7950069563627172,
+          "area_ratio": 0.9873231132075472,
+          "relaxed_precision": 0.847894361385299,
+          "relaxed_recall": 0.8310941048865039,
+          "relaxed_f1": 0.8050451913482308,
+          "relaxed_f1_pooled": 0.8394101799621915
+        },
+        "active_region": {
+          "images": 91,
+          "iou": 0.6952569786879712,
+          "dice": 0.8144938549738674,
+          "iou_pooled": 0.6995808629822473,
+          "precision": 0.828082171200016,
+          "recall": 0.8184527050438054,
+          "area_ratio": 1.004133654839821,
+          "relaxed_precision": 0.8672330153812253,
+          "relaxed_recall": 0.8654374762824003,
+          "relaxed_f1": 0.8596957856620436,
+          "relaxed_f1_pooled": 0.8663343154873905
+        },
+        "filament": {
+          "images": 142,
+          "iou": 0.2695706944410487,
+          "dice": 0.4074063229161687,
+          "iou_pooled": 0.31125453851983576,
+          "precision": 0.4894952909925139,
+          "recall": 0.46085413167679995,
+          "area_ratio": 0.9198448610213316,
+          "relaxed_precision": 0.6516035553201268,
+          "relaxed_recall": 0.562688395221087,
+          "relaxed_f1": 0.5275668034947184,
+          "relaxed_f1_pooled": 0.6038906190558538
+        }
+      }
+    },
+    "chosen": {
+      "disk": {
+        "coronal_hole": {
+          "images": 66,
+          "iou": 0.6661466079487345,
+          "dice": 0.7752207408398452,
+          "iou_pooled": 0.6961552229495763,
+          "precision": 0.812733911928086,
+          "recall": 0.8291556032099151,
+          "area_ratio": 0.9996740352469895,
+          "relaxed_precision": 0.8561864468144531,
+          "relaxed_recall": 0.8671941947984516,
+          "relaxed_f1": 0.823263309341181,
+          "relaxed_f1_pooled": 0.861655165915898
+        },
+        "coronal_hole_nssc": {
+          "images": 604,
+          "iou": 0.651039793186227,
+          "dice": 0.778261409749119,
+          "iou_pooled": 0.6863833388631009,
+          "precision": 0.8100234828906238,
+          "recall": 0.818076405944307,
+          "area_ratio": 1.0175335508041357,
+          "relaxed_precision": 0.8529347830154372,
+          "relaxed_recall": 0.8503961571476891,
+          "relaxed_f1": 0.8206200759370872,
+          "relaxed_f1_pooled": 0.8516635783114014
+        },
+        "active_region": {
+          "images": 91,
+          "iou": 0.6981415852468739,
+          "dice": 0.8190358420970453,
+          "iou_pooled": 0.6986782261968092,
+          "precision": 0.8112839790258337,
+          "recall": 0.8342649169014105,
+          "area_ratio": 1.0415088123867566,
+          "relaxed_precision": 0.8549476967510633,
+          "relaxed_recall": 0.8786418670393955,
+          "relaxed_f1": 0.8649654642834812,
+          "relaxed_f1_pooled": 0.8666328595701939
+        },
+        "filament": {
+          "images": 142,
+          "iou": 0.26767519452971256,
+          "dice": 0.4051114998714774,
+          "iou_pooled": 0.30830263398102337,
+          "precision": 0.4689326678675429,
+          "recall": 0.47369480944469616,
+          "area_ratio": 0.9966216216216216,
+          "relaxed_precision": 0.6298405872427075,
+          "relaxed_recall": 0.5736437453700707,
+          "relaxed_f1": 0.5251065266638473,
+          "relaxed_f1_pooled": 0.6004301072496658
+        }
+      },
+      "central": {
+        "coronal_hole": {
+          "images": 66,
+          "iou": 0.6796665745867431,
+          "dice": 0.7853837882995389,
+          "iou_pooled": 0.7138045659809332,
+          "precision": 0.8222084689926215,
+          "recall": 0.8440904742009093,
+          "area_ratio": 1.004621263726804,
+          "relaxed_precision": 0.8656250602038261,
+          "relaxed_recall": 0.8810603944216311,
+          "relaxed_f1": 0.833215144742146,
+          "relaxed_f1_pooled": 0.8732745268414348
+        },
+        "coronal_hole_nssc": {
+          "images": 603,
+          "iou": 0.6258670671713344,
+          "dice": 0.7582904334311786,
+          "iou_pooled": 0.6650574059955137,
+          "precision": 0.8027106130313324,
+          "recall": 0.7950069563627172,
+          "area_ratio": 0.9873231132075472,
+          "relaxed_precision": 0.847894361385299,
+          "relaxed_recall": 0.8310941048865039,
+          "relaxed_f1": 0.8050451913482308,
+          "relaxed_f1_pooled": 0.8394101799621915
+        },
+        "active_region": {
+          "images": 91,
+          "iou": 0.6963164370308602,
+          "dice": 0.8151388129191779,
+          "iou_pooled": 0.7011125877580556,
+          "precision": 0.8174571367842407,
+          "recall": 0.8312560840799221,
+          "area_ratio": 1.0306985294117648,
+          "relaxed_precision": 0.8583935968432035,
+          "relaxed_recall": 0.875843521589203,
+          "relaxed_f1": 0.8599923805131586,
+          "relaxed_f1_pooled": 0.8670307684895475
+        },
+        "filament": {
+          "images": 142,
+          "iou": 0.26962686877684194,
+          "dice": 0.40752137859477366,
+          "iou_pooled": 0.3110328582188725,
+          "precision": 0.4734889427711723,
+          "recall": 0.47548570213202884,
+          "area_ratio": 0.9854423292273237,
+          "relaxed_precision": 0.6374192982968654,
+          "relaxed_recall": 0.5749437106249404,
+          "relaxed_f1": 0.5282995887881871,
+          "relaxed_f1_pooled": 0.6045717559671644
+        }
+      }
+    }
+  },
+  "test": {
+    "t0.5": {
+      "disk": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.6565149624542532,
+          "dice": 0.7718747706057649,
+          "iou_pooled": 0.6818543345373715,
+          "precision": 0.8286512644857111,
+          "recall": 0.7937713534822601,
+          "area_ratio": 0.9773994076252439,
+          "relaxed_precision": 0.8698412296419172,
+          "relaxed_recall": 0.8364682098453452,
+          "relaxed_f1": 0.8175736342292392,
+          "relaxed_f1_pooled": 0.8528283550103162
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.6580779632404486,
+          "dice": 0.7864053536163147,
+          "iou_pooled": 0.690536284824192,
+          "precision": 0.8169642395651007,
+          "recall": 0.8169226908004145,
+          "area_ratio": 1.0002026506707737,
+          "relaxed_precision": 0.8561620725116079,
+          "relaxed_recall": 0.8507495486913081,
+          "relaxed_f1": 0.8274480050491219,
+          "relaxed_f1_pooled": 0.8534472291922798
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.6774900625635126,
+          "dice": 0.8037605616355099,
+          "iou_pooled": 0.67553710997562,
+          "precision": 0.8090935475649229,
+          "recall": 0.8036307711218194,
+          "area_ratio": 0.9814057809233493,
+          "relaxed_precision": 0.8575078045927395,
+          "relaxed_recall": 0.8477628145939088,
+          "relaxed_f1": 0.8526748472918105,
+          "relaxed_f1_pooled": 0.8526074650890535
+        },
+        "filament": {
+          "images": 175,
+          "iou": 0.2906349873456241,
+          "dice": 0.430197973037293,
+          "iou_pooled": 0.33274431038826524,
+          "precision": 0.4977049454891842,
+          "recall": 0.5009799066454529,
+          "area_ratio": 0.9720769881113793,
+          "relaxed_precision": 0.6552393713068464,
+          "relaxed_recall": 0.6034749807706492,
+          "relaxed_f1": 0.5509316986285197,
+          "relaxed_f1_pooled": 0.6282927756356058
+        }
+      },
+      "central": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.6699364887078154,
+          "dice": 0.7828700837174919,
+          "iou_pooled": 0.6901678128612176,
+          "precision": 0.8381233937055981,
+          "recall": 0.796317040583555,
+          "area_ratio": 0.9722500652602676,
+          "relaxed_precision": 0.8814485304141905,
+          "relaxed_recall": 0.8402036014037175,
+          "relaxed_f1": 0.8299426624846892,
+          "relaxed_f1_pooled": 0.8603320218051423
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.6291380434660898,
+          "dice": 0.7616896262333054,
+          "iou_pooled": 0.667538099035951,
+          "precision": 0.8087364853559155,
+          "recall": 0.7926787361312245,
+          "area_ratio": 0.9866920152091255,
+          "relaxed_precision": 0.8517194550846787,
+          "relaxed_recall": 0.8309009179292517,
+          "relaxed_f1": 0.8082599880102463,
+          "relaxed_f1_pooled": 0.8411813958729509
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.6633588192969966,
+          "dice": 0.7880012806933228,
+          "iou_pooled": 0.6732466129409017,
+          "precision": 0.8102950220519759,
+          "recall": 0.7992190600644371,
+          "area_ratio": 0.9699865879973393,
+          "relaxed_precision": 0.8563406019925849,
+          "relaxed_recall": 0.8432348868365,
+          "relaxed_f1": 0.8358103314802241,
+          "relaxed_f1_pooled": 0.8497372142171838
+        },
+        "filament": {
+          "images": 175,
+          "iou": 0.2934165066020314,
+          "dice": 0.43328140056427106,
+          "iou_pooled": 0.3368118751458367,
+          "precision": 0.5019554133652905,
+          "recall": 0.5058661145617668,
+          "area_ratio": 0.9517919557273739,
+          "relaxed_precision": 0.6620532107833959,
+          "relaxed_recall": 0.608043262594893,
+          "relaxed_f1": 0.5547772868978879,
+          "relaxed_f1_pooled": 0.6338998693940343
+        }
+      }
+    },
+    "chosen": {
+      "disk": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.6573719271000393,
+          "dice": 0.7722232488941715,
+          "iou_pooled": 0.6823354600992937,
+          "precision": 0.7983921652318458,
+          "recall": 0.8243768321035075,
+          "area_ratio": 1.046989842132505,
+          "relaxed_precision": 0.8459145294459706,
+          "relaxed_recall": 0.8597594258566663,
+          "relaxed_f1": 0.8176560426530881,
+          "relaxed_f1_pooled": 0.852780788379029
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.6580779632404486,
+          "dice": 0.7864053536163147,
+          "iou_pooled": 0.690536284824192,
+          "precision": 0.8169642395651007,
+          "recall": 0.8169226908004145,
+          "area_ratio": 1.0002026506707737,
+          "relaxed_precision": 0.8561620725116079,
+          "relaxed_recall": 0.8507495486913081,
+          "relaxed_f1": 0.8274480050491219,
+          "relaxed_f1_pooled": 0.8534472291922798
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.6787869809089466,
+          "dice": 0.8046916300318547,
+          "iou_pooled": 0.6765843849001315,
+          "precision": 0.7981174241990683,
+          "recall": 0.8162840348209857,
+          "area_ratio": 1.005815311982932,
+          "relaxed_precision": 0.8484639509196836,
+          "relaxed_recall": 0.8581289207630882,
+          "relaxed_f1": 0.853534853704151,
+          "relaxed_f1_pooled": 0.8532690679660058
+        },
+        "filament": {
+          "images": 175,
+          "iou": 0.2895631709028545,
+          "dice": 0.42898762207543345,
+          "iou_pooled": 0.3317534741070459,
+          "precision": 0.4823576999156484,
+          "recall": 0.5151622114280295,
+          "area_ratio": 1.028618232345556,
+          "relaxed_precision": 0.6414023075822675,
+          "relaxed_recall": 0.6146121993109044,
+          "relaxed_f1": 0.550501937313014,
+          "relaxed_f1_pooled": 0.6277215442062656
+        }
+      },
+      "central": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.6704312981315707,
+          "dice": 0.7829888959087961,
+          "iou_pooled": 0.6905169167661457,
+          "precision": 0.8071421213313105,
+          "recall": 0.8269579964163466,
+          "area_ratio": 1.0556155638584652,
+          "relaxed_precision": 0.8572441984604147,
+          "relaxed_recall": 0.8630895697457142,
+          "relaxed_f1": 0.8297704421359089,
+          "relaxed_f1_pooled": 0.8601569533657579
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.6291380434660898,
+          "dice": 0.7616896262333054,
+          "iou_pooled": 0.667538099035951,
+          "precision": 0.8087364853559155,
+          "recall": 0.7926787361312245,
+          "area_ratio": 0.9866920152091255,
+          "relaxed_precision": 0.8517194550846787,
+          "relaxed_recall": 0.8309009179292517,
+          "relaxed_f1": 0.8082599880102463,
+          "relaxed_f1_pooled": 0.8411813958729509
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.6648003433119247,
+          "dice": 0.7890358352155458,
+          "iou_pooled": 0.6746566219868481,
+          "precision": 0.7995041353338554,
+          "recall": 0.8120440834181114,
+          "area_ratio": 0.9984710803196475,
+          "relaxed_precision": 0.8474388572930157,
+          "relaxed_recall": 0.8538467271060335,
+          "relaxed_f1": 0.8367616265167905,
+          "relaxed_f1_pooled": 0.8506307246207722
+        },
+        "filament": {
+          "images": 175,
+          "iou": 0.29232061722349395,
+          "dice": 0.43206430018895503,
+          "iou_pooled": 0.33574648034387344,
+          "precision": 0.48644028480948825,
+          "recall": 0.5201054606625258,
+          "area_ratio": 1.015625,
+          "relaxed_precision": 0.6480373963733183,
+          "relaxed_recall": 0.6191824102829537,
+          "relaxed_f1": 0.5543768922587836,
+          "relaxed_f1_pooled": 0.6332813848588453
+        }
+      }
+    }
+  },
+  "test_by_year": {
+    "2010": {
+      "coronal_hole": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "coronal_hole_nssc": {
+        "images": 25,
+        "iou": 0.5497237332429752,
+        "dice": 0.7022605084608304,
+        "iou_pooled": 0.5721641728663379,
+        "precision": 0.6770058553568603,
+        "recall": 0.7869938142433371,
+        "area_ratio": 1.201800969752944,
+        "relaxed_precision": 0.7273451099857572,
+        "relaxed_recall": 0.8162496838135535,
+        "relaxed_f1": 0.7453072830401607,
+        "relaxed_f1_pooled": 0.7692371319650841
+      },
+      "active_region": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "filament": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      }
+    },
+    "2011": {
+      "coronal_hole": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "coronal_hole_nssc": {
+        "images": 50,
+        "iou": 0.6826069288988011,
+        "dice": 0.807858475266784,
+        "iou_pooled": 0.6885458485806658,
+        "precision": 0.8186735549496157,
+        "recall": 0.8124479918841139,
+        "area_ratio": 0.9602442261732025,
+        "relaxed_precision": 0.8503868322839685,
+        "relaxed_recall": 0.8518787899113164,
+        "relaxed_f1": 0.8462131437305758,
+        "relaxed_f1_pooled": 0.8511321572814775
+      },
+      "active_region": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "filament": {
+        "images": 23,
+        "iou": 0.2530648080064569,
+        "dice": 0.3952656781321367,
+        "iou_pooled": 0.2692547435609744,
+        "precision": 0.4026923220345303,
+        "recall": 0.44829590269417574,
+        "area_ratio": 1.108829568788501,
+        "relaxed_precision": 0.5460342320170042,
+        "relaxed_recall": 0.5495454356760348,
+        "relaxed_f1": 0.515421451789763,
+        "relaxed_f1_pooled": 0.5477842073496526
+      }
+    },
+    "2012": {
+      "coronal_hole": {
+        "images": 16,
+        "iou": 0.7257757697394037,
+        "dice": 0.8376995756835361,
+        "iou_pooled": 0.7395547376994781,
+        "precision": 0.8604798090591601,
+        "recall": 0.8403201480770549,
+        "area_ratio": 1.0112175682521776,
+        "relaxed_precision": 0.9111107211175655,
+        "relaxed_recall": 0.8818982655789401,
+        "relaxed_f1": 0.8902811105212854,
+        "relaxed_f1_pooled": 0.8962665225503014
+      },
+      "coronal_hole_nssc": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "active_region": {
+        "images": 27,
+        "iou": 0.683244702720522,
+        "dice": 0.8080044438611724,
+        "iou_pooled": 0.6899555740663612,
+        "precision": 0.8283822709775548,
+        "recall": 0.8050255885881478,
+        "area_ratio": 0.9618705035971223,
+        "relaxed_precision": 0.8791274045598737,
+        "relaxed_recall": 0.8479364613336438,
+        "relaxed_f1": 0.8567984719166539,
+        "relaxed_f1_pooled": 0.8632502771960494
+      },
+      "filament": {
+        "images": 15,
+        "iou": 0.33214125103594333,
+        "dice": 0.49444868353220917,
+        "iou_pooled": 0.35152662993572087,
+        "precision": 0.5000408196587477,
+        "recall": 0.5420353982300885,
+        "area_ratio": 1.1332899869960988,
+        "relaxed_precision": 0.6680545350640869,
+        "relaxed_recall": 0.6520796460176991,
+        "relaxed_f1": 0.6365634429360636,
+        "relaxed_f1_pooled": 0.6599704348055513
+      }
+    },
+    "2013": {
+      "coronal_hole": {
+        "images": 30,
+        "iou": 0.608910496710125,
+        "dice": 0.722133502226743,
+        "iou_pooled": 0.6497559315669663,
+        "precision": 0.7926409436082422,
+        "recall": 0.7828192151097036,
+        "area_ratio": 1.0591447665600238,
+        "relaxed_precision": 0.8484744379790866,
+        "relaxed_recall": 0.8157373897308301,
+        "relaxed_f1": 0.7672005524762877,
+        "relaxed_f1_pooled": 0.8317839252985245
+      },
+      "coronal_hole_nssc": {
+        "images": 40,
+        "iou": 0.5745677921853012,
+        "dice": 0.7206930419754516,
+        "iou_pooled": 0.5884814682077472,
+        "precision": 0.7319953377572012,
+        "recall": 0.750097549369498,
+        "area_ratio": 1.0647285540279074,
+        "relaxed_precision": 0.7903151657557338,
+        "relaxed_recall": 0.7861099214846539,
+        "relaxed_f1": 0.7721464109724575,
+        "relaxed_f1_pooled": 0.7882069347017864
+      },
+      "active_region": {
+        "images": 23,
+        "iou": 0.6563216716022341,
+        "dice": 0.7877299400915013,
+        "iou_pooled": 0.6656744801355988,
+        "precision": 0.7829569974168059,
+        "recall": 0.8163089421620628,
+        "area_ratio": 1.045489951705873,
+        "relaxed_precision": 0.8389059413462999,
+        "relaxed_recall": 0.8580065017775328,
+        "relaxed_f1": 0.8391892573515102,
+        "relaxed_f1_pooled": 0.8483487229663743
+      },
+      "filament": {
+        "images": 20,
+        "iou": 0.33498475648781423,
+        "dice": 0.4932780493297715,
+        "iou_pooled": 0.33865448219167604,
+        "precision": 0.520326636117965,
+        "recall": 0.4923701253578675,
+        "area_ratio": 0.9927272727272727,
+        "relaxed_precision": 0.6789448948419692,
+        "relaxed_recall": 0.5828167996219807,
+        "relaxed_f1": 0.6164153906104343,
+        "relaxed_f1_pooled": 0.6272190580323318
+      }
+    },
+    "2014": {
+      "coronal_hole": {
+        "images": 18,
+        "iou": 0.6200244471169901,
+        "dice": 0.745130297933717,
+        "iou_pooled": 0.6351127719204591,
+        "precision": 0.7511186520932802,
+        "recall": 0.8043913693871859,
+        "area_ratio": 1.1467998856480512,
+        "relaxed_precision": 0.7961567296689421,
+        "relaxed_recall": 0.8388563508362702,
+        "relaxed_f1": 0.789566656526774,
+        "relaxed_f1_pooled": 0.8169489735671855
+      },
+      "coronal_hole_nssc": {
+        "images": 60,
+        "iou": 0.5942632355904767,
+        "dice": 0.7369470850071427,
+        "iou_pooled": 0.6067143214343497,
+        "precision": 0.7748773812274463,
+        "recall": 0.7365422249521469,
+        "area_ratio": 0.9657289359735902,
+        "relaxed_precision": 0.8065281464324559,
+        "relaxed_recall": 0.7703464703025455,
+        "relaxed_f1": 0.771873361796923,
+        "relaxed_f1_pooled": 0.7880222107834327
+      },
+      "active_region": {
+        "images": 18,
+        "iou": 0.6871578600529241,
+        "dice": 0.8117487494815907,
+        "iou_pooled": 0.6769033224546573,
+        "precision": 0.8104483985765124,
+        "recall": 0.8042263767153764,
+        "area_ratio": 1.0087101595335128,
+        "relaxed_precision": 0.8545124555160142,
+        "relaxed_recall": 0.8453600966190399,
+        "relaxed_f1": 0.8563143615718631,
+        "relaxed_f1_pooled": 0.8499116372576133
+      },
+      "filament": {
+        "images": 24,
+        "iou": 0.33141314203240246,
+        "dice": 0.4891914530816019,
+        "iou_pooled": 0.3459419510884171,
+        "precision": 0.5355174206968278,
+        "recall": 0.4942407371856402,
+        "area_ratio": 0.8220861704768843,
+        "relaxed_precision": 0.6980759230369215,
+        "relaxed_recall": 0.591988225507135,
+        "relaxed_f1": 0.6159196665386077,
+        "relaxed_f1_pooled": 0.6406700432909049
+      }
+    },
+    "2015": {
+      "coronal_hole": {
+        "images": 26,
+        "iou": 0.6970502374524425,
+        "dice": 0.8084826446126793,
+        "iou_pooled": 0.7242096683237055,
+        "precision": 0.8157728976053465,
+        "recall": 0.8658126873155172,
+        "area_ratio": 1.0449614550010995,
+        "relaxed_precision": 0.8578314667919331,
+        "relaxed_recall": 0.9017376081401871,
+        "relaxed_f1": 0.8506280645641076,
+        "relaxed_f1_pooled": 0.8792367473066521
+      },
+      "coronal_hole_nssc": {
+        "images": 59,
+        "iou": 0.6747525419976955,
+        "dice": 0.7997483475592159,
+        "iou_pooled": 0.6852070080045377,
+        "precision": 0.7831697666100331,
+        "recall": 0.8456297673071352,
+        "area_ratio": 1.1074881942882842,
+        "relaxed_precision": 0.8344063906524785,
+        "relaxed_recall": 0.8733968169675903,
+        "relaxed_f1": 0.8422376034089792,
+        "relaxed_f1_pooled": 0.8534565134924115
+      },
+      "active_region": {
+        "images": 30,
+        "iou": 0.6869759075939551,
+        "dice": 0.810479788203231,
+        "iou_pooled": 0.6721734974618634,
+        "precision": 0.7731166927480538,
+        "recall": 0.8373488806170284,
+        "area_ratio": 1.0723262426029518,
+        "relaxed_precision": 0.8228908741556563,
+        "relaxed_recall": 0.8787290417395223,
+        "relaxed_f1": 0.8599281831292965,
+        "relaxed_f1_pooled": 0.8498938012518433
+      },
+      "filament": {
+        "images": 23,
+        "iou": 0.33374618177189086,
+        "dice": 0.4859208587022476,
+        "iou_pooled": 0.3552768069453089,
+        "precision": 0.48171549746829967,
+        "recall": 0.5751117311219613,
+        "area_ratio": 1.1454908624768332,
+        "relaxed_precision": 0.6335958800363526,
+        "relaxed_recall": 0.6788343796016431,
+        "relaxed_f1": 0.6183448395765462,
+        "relaxed_f1_pooled": 0.6554354610221648
+      }
+    },
+    "2016": {
+      "coronal_hole": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "coronal_hole_nssc": {
+        "images": 60,
+        "iou": 0.7667616167966158,
+        "dice": 0.8655776514651082,
+        "iou_pooled": 0.7815979850786827,
+        "precision": 0.8833454217453424,
+        "recall": 0.8715583306144509,
+        "area_ratio": 0.9850036810184339,
+        "relaxed_precision": 0.9117055094550454,
+        "relaxed_recall": 0.9025403079518388,
+        "relaxed_f1": 0.8972507781535786,
+        "relaxed_f1_pooled": 0.9070997583349011
+      },
+      "active_region": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "filament": {
+        "images": 20,
+        "iou": 0.3112408173201936,
+        "dice": 0.4622619408431861,
+        "iou_pooled": 0.3369149705548094,
+        "precision": 0.47312295973884655,
+        "recall": 0.5392310872261264,
+        "area_ratio": 1.113647312048378,
+        "relaxed_precision": 0.6698585418933624,
+        "relaxed_recall": 0.6374534931789996,
+        "relaxed_f1": 0.6092908874483312,
+        "relaxed_f1_pooled": 0.653254396823601
+      }
+    },
+    "2017": {
+      "coronal_hole": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "coronal_hole_nssc": {
+        "images": 24,
+        "iou": 0.7820162509100229,
+        "dice": 0.8763843183445074,
+        "iou_pooled": 0.7883227848916434,
+        "precision": 0.8455542876720277,
+        "recall": 0.9209292528061148,
+        "area_ratio": 1.1112150830035024,
+        "relaxed_precision": 0.8801822436749344,
+        "relaxed_recall": 0.9449429749330445,
+        "relaxed_f1": 0.9067629071049007,
+        "relaxed_f1_pooled": 0.911413660105785
+      },
+      "active_region": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "filament": {
+        "images": 23,
+        "iou": 0.2433170594241934,
+        "dice": 0.3645841379521282,
+        "iou_pooled": 0.3126263760952595,
+        "precision": 0.405833029529712,
+        "recall": 0.5764888658726048,
+        "area_ratio": 1.3752420907013112,
+        "relaxed_precision": 0.5625227852716005,
+        "relaxed_recall": 0.6779906784049715,
+        "relaxed_f1": 0.48116243453618285,
+        "relaxed_f1_pooled": 0.6148828142085876
+      }
+    },
+    "2018": {
+      "coronal_hole": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "coronal_hole_nssc": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "active_region": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "filament": {
+        "images": 10,
+        "iou": 0.27212688435486354,
+        "dice": 0.3629910595411457,
+        "iou_pooled": 0.39749905267146646,
+        "precision": 0.6170588235294118,
+        "recall": 0.5276659959758552,
+        "area_ratio": 0.8340248962655602,
+        "relaxed_precision": 0.7917647058823529,
+        "relaxed_recall": 0.6302816901408451,
+        "relaxed_f1": 0.447292641839363,
+        "relaxed_f1_pooled": 0.7018544520248658
+      }
+    },
+    "2019": {
+      "coronal_hole": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "coronal_hole_nssc": {
+        "images": 59,
+        "iou": 0.7107522523742384,
+        "dice": 0.8290277620420459,
+        "iou_pooled": 0.706538734142269,
+        "precision": 0.8713485040447592,
+        "recall": 0.7888275888640429,
+        "area_ratio": 0.92590799031477,
+        "relaxed_precision": 0.913184179769984,
+        "relaxed_recall": 0.8253393852906614,
+        "relaxed_f1": 0.8685931338755195,
+        "relaxed_f1_pooled": 0.8670424545694604
+      },
+      "active_region": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "filament": {
+        "images": 7,
+        "iou": 0.18981309716966815,
+        "dice": 0.2794738518215361,
+        "iou_pooled": 0.31011781011781014,
+        "precision": 0.5295857988165681,
+        "recall": 0.42802486848397897,
+        "area_ratio": 0.4797136038186158,
+        "relaxed_precision": 0.7479289940828402,
+        "relaxed_recall": 0.5040650406504065,
+        "relaxed_f1": 0.376632047753278,
+        "relaxed_f1_pooled": 0.6022470528564621
+      }
+    },
+    "2020": {
+      "coronal_hole": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "coronal_hole_nssc": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "active_region": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "filament": {
+        "images": 3,
+        "iou": 0.0,
+        "dice": 0.0,
+        "iou_pooled": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "area_ratio": 0.4094488188976378,
+        "relaxed_precision": 0.0,
+        "relaxed_recall": 0.0,
+        "relaxed_f1": 0.0,
+        "relaxed_f1_pooled": NaN
+      }
+    },
+    "2021": {
+      "coronal_hole": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "coronal_hole_nssc": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "active_region": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "filament": {
+        "images": 1,
+        "iou": 0.0,
+        "dice": 0.0,
+        "iou_pooled": 0.0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "area_ratio": 4.287878787878788,
+        "relaxed_precision": 0.0,
+        "relaxed_recall": 0.0,
+        "relaxed_f1": 0.0,
+        "relaxed_f1_pooled": NaN
+      }
+    },
+    "2022": {
+      "coronal_hole": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "coronal_hole_nssc": {
+        "images": 57,
+        "iou": 0.6237033566097726,
+        "dice": 0.7629929594035288,
+        "iou_pooled": 0.6340742797089092,
+        "precision": 0.7605883230587264,
+        "recall": 0.7921855047396407,
+        "area_ratio": 1.0827451254455238,
+        "relaxed_precision": 0.8112276119160935,
+        "relaxed_recall": 0.8302737933566205,
+        "relaxed_f1": 0.809547383126607,
+        "relaxed_f1_pooled": 0.8206402071392773
+      },
+      "active_region": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "filament": {
+        "images": 6,
+        "iou": 0.27835060035463466,
+        "dice": 0.42762597575802164,
+        "iou_pooled": 0.32432598415525393,
+        "precision": 0.48957077964216184,
+        "recall": 0.4900250533543658,
+        "area_ratio": 1.0437830340540315,
+        "relaxed_precision": 0.6422545656809122,
+        "relaxed_recall": 0.5917231140391574,
+        "relaxed_f1": 0.5400797298684497,
+        "relaxed_f1_pooled": 0.6159542070433367
+      }
+    },
+    "2023": {
+      "coronal_hole": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "coronal_hole_nssc": {
+        "images": 51,
+        "iou": 0.5997236342828208,
+        "dice": 0.7422812033128592,
+        "iou_pooled": 0.6154708555287279,
+        "precision": 0.7771920736168176,
+        "recall": 0.7473343980530839,
+        "area_ratio": 0.963630459490177,
+        "relaxed_precision": 0.8257215958746742,
+        "relaxed_recall": 0.7951213020001521,
+        "relaxed_f1": 0.7939238086635931,
+        "relaxed_f1_pooled": 0.8101325936799312
+      },
+      "active_region": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      },
+      "filament": {
+        "images": 0,
+        "iou": NaN,
+        "dice": NaN,
+        "iou_pooled": NaN,
+        "precision": NaN,
+        "recall": NaN,
+        "area_ratio": NaN,
+        "relaxed_precision": NaN,
+        "relaxed_recall": NaN,
+        "relaxed_f1": NaN,
+        "relaxed_f1_pooled": NaN
+      }
+    }
+  },
+  "validation_threshold_sweep": {
+    "coronal_hole": {
+      "0.05": 0.6601277903846698,
+      "0.1": 0.6653745356528924,
+      "0.2": 0.6661466079487345,
+      "0.3": 0.6649572820609637,
+      "0.4": 0.6636088566300449,
+      "0.5": 0.6614614678836689,
+      "0.6": 0.6586018916007288,
+      "0.7": 0.6543024202339829,
+      "0.8": 0.6472316102168483,
+      "0.9": 0.6306258389084246
+    },
+    "coronal_hole_nssc": {
+      "0.05": 0.6133718118679056,
+      "0.1": 0.6346822790415815,
+      "0.2": 0.6456476715746652,
+      "0.3": 0.6490579370295038,
+      "0.4": 0.6505620326732402,
+      "0.5": 0.651039793186227,
+      "0.6": 0.6506159214127794,
+      "0.7": 0.6492849458561931,
+      "0.8": 0.6448862897649229,
+      "0.9": 0.6292052063823058
+    },
+    "active_region": {
+      "0.05": 0.6691111887636213,
+      "0.1": 0.68581246659555,
+      "0.2": 0.6945461494510142,
+      "0.3": 0.6973614707914412,
+      "0.4": 0.6981415852468739,
+      "0.5": 0.6973972751919144,
+      "0.6": 0.6955384336553783,
+      "0.7": 0.6921551566513499,
+      "0.8": 0.6851819686127891,
+      "0.9": 0.6673691558064601
+    },
+    "filament": {
+      "0.05": 0.5150511092515073,
+      "0.1": 0.5212198502371194,
+      "0.2": 0.5241257115404143,
+      "0.3": 0.5250611227710237,
+      "0.4": 0.5251065266638473,
+      "0.5": 0.5243731829517053,
+      "0.6": 0.5226611659505889,
+      "0.7": 0.5195105759599414,
+      "0.8": 0.5146731848044671,
+      "0.9": 0.5040770110664254
+    }
+  },
+  "test_channel_ablation": {
+    "all": {
+      "wavelengths": [
+        94,
+        131,
+        171,
+        193,
+        211,
+        304,
+        335
+      ],
+      "disk": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.6573719271000393,
+          "dice": 0.7722232488941715,
+          "iou_pooled": 0.6823354600992937,
+          "precision": 0.7983921652318458,
+          "recall": 0.8243768321035075,
+          "area_ratio": 1.046989842132505,
+          "relaxed_precision": 0.8459145294459706,
+          "relaxed_recall": 0.8597594258566663,
+          "relaxed_f1": 0.8176560426530881,
+          "relaxed_f1_pooled": 0.852780788379029
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.6580779632404486,
+          "dice": 0.7864053536163147,
+          "iou_pooled": 0.690536284824192,
+          "precision": 0.8169642395651007,
+          "recall": 0.8169226908004145,
+          "area_ratio": 1.0002026506707737,
+          "relaxed_precision": 0.8561620725116079,
+          "relaxed_recall": 0.8507495486913081,
+          "relaxed_f1": 0.8274480050491219,
+          "relaxed_f1_pooled": 0.8534472291922798
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.6787869809089466,
+          "dice": 0.8046916300318547,
+          "iou_pooled": 0.6765843849001315,
+          "precision": 0.7981174241990683,
+          "recall": 0.8162840348209857,
+          "area_ratio": 1.005815311982932,
+          "relaxed_precision": 0.8484639509196836,
+          "relaxed_recall": 0.8581289207630882,
+          "relaxed_f1": 0.853534853704151,
+          "relaxed_f1_pooled": 0.8532690679660058
+        },
+        "filament": {
+          "images": 175,
+          "iou": 0.2895631709028545,
+          "dice": 0.42898762207543345,
+          "iou_pooled": 0.3317534741070459,
+          "precision": 0.4823576999156484,
+          "recall": 0.5151622114280295,
+          "area_ratio": 1.028618232345556,
+          "relaxed_precision": 0.6414023075822675,
+          "relaxed_recall": 0.6146121993109044,
+          "relaxed_f1": 0.550501937313014,
+          "relaxed_f1_pooled": 0.6277215442062656
+        }
+      },
+      "central": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.6704312981315707,
+          "dice": 0.7829888959087961,
+          "iou_pooled": 0.6905169167661457,
+          "precision": 0.8071421213313105,
+          "recall": 0.8269579964163466,
+          "area_ratio": 1.0556155638584652,
+          "relaxed_precision": 0.8572441984604147,
+          "relaxed_recall": 0.8630895697457142,
+          "relaxed_f1": 0.8297704421359089,
+          "relaxed_f1_pooled": 0.8601569533657579
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.6291380434660898,
+          "dice": 0.7616896262333054,
+          "iou_pooled": 0.667538099035951,
+          "precision": 0.8087364853559155,
+          "recall": 0.7926787361312245,
+          "area_ratio": 0.9866920152091255,
+          "relaxed_precision": 0.8517194550846787,
+          "relaxed_recall": 0.8309009179292517,
+          "relaxed_f1": 0.8082599880102463,
+          "relaxed_f1_pooled": 0.8411813958729509
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.6648003433119247,
+          "dice": 0.7890358352155458,
+          "iou_pooled": 0.6746566219868481,
+          "precision": 0.7995041353338554,
+          "recall": 0.8120440834181114,
+          "area_ratio": 0.9984710803196475,
+          "relaxed_precision": 0.8474388572930157,
+          "relaxed_recall": 0.8538467271060335,
+          "relaxed_f1": 0.8367616265167905,
+          "relaxed_f1_pooled": 0.8506307246207722
+        },
+        "filament": {
+          "images": 175,
+          "iou": 0.29232061722349395,
+          "dice": 0.43206430018895503,
+          "iou_pooled": 0.33574648034387344,
+          "precision": 0.48644028480948825,
+          "recall": 0.5201054606625258,
+          "area_ratio": 1.015625,
+          "relaxed_precision": 0.6480373963733183,
+          "relaxed_recall": 0.6191824102829537,
+          "relaxed_f1": 0.5543768922587836,
+          "relaxed_f1_pooled": 0.6332813848588453
+        }
+      }
+    },
+    "193_only": {
+      "wavelengths": [
+        193
+      ],
+      "disk": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.6411072363949151,
+          "dice": 0.7643186604313074,
+          "iou_pooled": 0.6543716488559755,
+          "precision": 0.7668394863989858,
+          "recall": 0.8169069038714243,
+          "area_ratio": 1.080503823959993,
+          "relaxed_precision": 0.8130093026609937,
+          "relaxed_recall": 0.8542666531891236,
+          "relaxed_f1": 0.8106661432363746,
+          "relaxed_f1_pooled": 0.8331275138454237
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.6405091676792085,
+          "dice": 0.7724782190600157,
+          "iou_pooled": 0.6698955749169144,
+          "precision": 0.8106300177974467,
+          "recall": 0.7941792549333849,
+          "area_ratio": 0.9744881552149212,
+          "relaxed_precision": 0.8493366156827707,
+          "relaxed_recall": 0.8286656065150534,
+          "relaxed_f1": 0.8135922775359433,
+          "relaxed_f1_pooled": 0.8388737898670451
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.5230826244527715,
+          "dice": 0.6764307440259819,
+          "iou_pooled": 0.5405466406915255,
+          "precision": 0.7098053773452164,
+          "recall": 0.69389403568434,
+          "area_ratio": 1.0068231162320798,
+          "relaxed_precision": 0.755721774326335,
+          "relaxed_recall": 0.7335615125383936,
+          "relaxed_f1": 0.7212263602203977,
+          "relaxed_f1_pooled": 0.7444767731196301
+        },
+        "filament": {
+          "images": 175,
+          "iou": 0.10046861208360428,
+          "dice": 0.17331533650119002,
+          "iou_pooled": 0.13133518825062515,
+          "precision": 0.25083777701678,
+          "recall": 0.21610102521415703,
+          "area_ratio": 0.7710568508347277,
+          "relaxed_precision": 0.3467418423756176,
+          "relaxed_recall": 0.2831245324370173,
+          "relaxed_f1": 0.24136020256997084,
+          "relaxed_f1_pooled": 0.31172047254673485
+        }
+      },
+      "central": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.6510736534830291,
+          "dice": 0.772812229485803,
+          "iou_pooled": 0.6608243731067388,
+          "precision": 0.773903030055741,
+          "recall": 0.8189271587673576,
+          "area_ratio": 1.0730703015220913,
+          "relaxed_precision": 0.8221681208304715,
+          "relaxed_recall": 0.8566778525904729,
+          "relaxed_f1": 0.8201549521547393,
+          "relaxed_f1_pooled": 0.83906830212207
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.611187764130967,
+          "dice": 0.747663165645821,
+          "iou_pooled": 0.6459710049974858,
+          "precision": 0.8003040054160934,
+          "recall": 0.7701004335968643,
+          "area_ratio": 0.9636600378787878,
+          "relaxed_precision": 0.8427625620815569,
+          "relaxed_recall": 0.808378609221359,
+          "relaxed_f1": 0.7941333547427766,
+          "relaxed_f1_pooled": 0.8252125738003697
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.5272496421246747,
+          "dice": 0.6737462596349555,
+          "iou_pooled": 0.5546039361997848,
+          "precision": 0.6980943094607951,
+          "recall": 0.7295982474778898,
+          "area_ratio": 1.0887308125407018,
+          "relaxed_precision": 0.7446056288513455,
+          "relaxed_recall": 0.7668133456499774,
+          "relaxed_f1": 0.7169579460591636,
+          "relaxed_f1_pooled": 0.755546335042793
+        },
+        "filament": {
+          "images": 175,
+          "iou": 0.10190329854780376,
+          "dice": 0.17544641493378196,
+          "iou_pooled": 0.1333703842947513,
+          "precision": 0.2530627942608663,
+          "recall": 0.21995772946859904,
+          "area_ratio": 0.7827554164425099,
+          "relaxed_precision": 0.35022238212506746,
+          "relaxed_recall": 0.28792486197377504,
+          "relaxed_f1": 0.2441957744415676,
+          "relaxed_f1_pooled": 0.31603280266730416
+        }
+      }
+    },
+    "171_only": {
+      "wavelengths": [
+        171
+      ],
+      "disk": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.10756737419130985,
+          "dice": 0.1806695215783995,
+          "iou_pooled": 0.10712117020168085,
+          "precision": 0.12554971730543166,
+          "recall": 0.4218962903062772,
+          "area_ratio": 3.447153166239552,
+          "relaxed_precision": 0.13683163098943701,
+          "relaxed_recall": 0.4381603153745072,
+          "relaxed_f1": 0.19475958015884953,
+          "relaxed_f1_pooled": 0.20853923595511228
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.19873660790415393,
+          "dice": 0.31556169597712685,
+          "iou_pooled": 0.21161580118267312,
+          "precision": 0.2757155761052003,
+          "recall": 0.47650383167901716,
+          "area_ratio": 1.848661028893587,
+          "relaxed_precision": 0.2926471420319147,
+          "relaxed_recall": 0.493427597516169,
+          "relaxed_f1": 0.33319975438808913,
+          "relaxed_f1_pooled": 0.3673955387392216
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.6282404104163697,
+          "dice": 0.7676793963267871,
+          "iou_pooled": 0.6337949922092352,
+          "precision": 0.7103076498392983,
+          "recall": 0.8547325723132484,
+          "area_ratio": 1.2084236805617015,
+          "relaxed_precision": 0.7656551923738738,
+          "relaxed_recall": 0.8893033315237034,
+          "relaxed_f1": 0.8170789805563521,
+          "relaxed_f1_pooled": 0.8228601545529098
+        },
+        "filament": {
+          "images": 172,
+          "iou": 0.0068516111901110385,
+          "dice": 0.01319942344531011,
+          "iou_pooled": 0.009629131844689094,
+          "precision": 0.06271295969921278,
+          "recall": 0.011247853161516011,
+          "area_ratio": 0.10663454738330976,
+          "relaxed_precision": 0.10459992950299613,
+          "relaxed_recall": 0.01860242131771102,
+          "relaxed_f1": 0.0221591537801033,
+          "relaxed_f1_pooled": 0.03158725374078762
+        }
+      },
+      "central": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.08880907533956232,
+          "dice": 0.15263537166324012,
+          "iou_pooled": 0.08802733252741621,
+          "precision": 0.10428650453980177,
+          "recall": 0.3608623795554255,
+          "area_ratio": 3.666734865438393,
+          "relaxed_precision": 0.11520795466991642,
+          "relaxed_recall": 0.37576548418898853,
+          "relaxed_f1": 0.1664455340803309,
+          "relaxed_f1_pooled": 0.17634832943134066
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.14184667690138505,
+          "dice": 0.23579563954525112,
+          "iou_pooled": 0.14792482512729307,
+          "precision": 0.20108932972082041,
+          "recall": 0.3587731951583815,
+          "area_ratio": 1.8882296650717703,
+          "relaxed_precision": 0.21627794237152964,
+          "relaxed_recall": 0.3766798503231014,
+          "relaxed_f1": 0.2529492595242166,
+          "relaxed_f1_pooled": 0.27478361517259403
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.6142230583413243,
+          "dice": 0.7501601015626568,
+          "iou_pooled": 0.6315739910028569,
+          "precision": 0.7038612853175853,
+          "recall": 0.8601327216605978,
+          "area_ratio": 1.2275612801263796,
+          "relaxed_precision": 0.7582122870166302,
+          "relaxed_recall": 0.8936597590628721,
+          "relaxed_f1": 0.7981537593854421,
+          "relaxed_f1_pooled": 0.8203829241398516
+        },
+        "filament": {
+          "images": 172,
+          "iou": 0.006875154543662596,
+          "dice": 0.013245650506895424,
+          "iou_pooled": 0.009709185461117155,
+          "precision": 0.06278695367002564,
+          "recall": 0.011354813664596274,
+          "area_ratio": 0.10938480853735091,
+          "relaxed_precision": 0.10479398962494782,
+          "relaxed_recall": 0.018746765010351968,
+          "relaxed_f1": 0.022211224806500993,
+          "relaxed_f1_pooled": 0.031804052092698175
+        }
+      }
+    },
+    "211_only": {
+      "wavelengths": [
+        211
+      ],
+      "disk": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.5843976778844278,
+          "dice": 0.7176178862637363,
+          "iou_pooled": 0.5977348804511616,
+          "precision": 0.7200766498410918,
+          "recall": 0.7786697665015667,
+          "area_ratio": 1.0661634550426782,
+          "relaxed_precision": 0.7632398579173677,
+          "relaxed_recall": 0.8180875366420701,
+          "relaxed_f1": 0.7632374867299333,
+          "relaxed_f1_pooled": 0.789712512891262
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.5921353459865029,
+          "dice": 0.7333442086384582,
+          "iou_pooled": 0.6161642567547413,
+          "precision": 0.7648596430939842,
+          "recall": 0.7601588904297749,
+          "area_ratio": 1.0324159021406727,
+          "relaxed_precision": 0.8046076022462431,
+          "relaxed_recall": 0.7915768390777508,
+          "relaxed_f1": 0.773198100477686,
+          "relaxed_f1_pooled": 0.798039031073013
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.44433842511189264,
+          "dice": 0.6008898196437829,
+          "iou_pooled": 0.46345400401879555,
+          "precision": 0.7104281173643064,
+          "recall": 0.5713928247931973,
+          "area_ratio": 0.8168011164566313,
+          "relaxed_precision": 0.7519499162177357,
+          "relaxed_recall": 0.6136181720006848,
+          "relaxed_f1": 0.6456880711267101,
+          "relaxed_f1_pooled": 0.6757775566175843
+        },
+        "filament": {
+          "images": 172,
+          "iou": 0.05918501784950449,
+          "dice": 0.10638885603820027,
+          "iou_pooled": 0.07156538332344681,
+          "precision": 0.18197265003861707,
+          "recall": 0.10550855047572887,
+          "area_ratio": 0.5306639162475177,
+          "relaxed_precision": 0.25660805960656036,
+          "relaxed_recall": 0.14544764875088245,
+          "relaxed_f1": 0.15146631446538122,
+          "relaxed_f1_pooled": 0.18566103226231973
+        }
+      },
+      "central": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.5991045724027185,
+          "dice": 0.7311666526384556,
+          "iou_pooled": 0.611668177425517,
+          "precision": 0.7361570052338083,
+          "recall": 0.7834120505741281,
+          "area_ratio": 1.0589750633279853,
+          "relaxed_precision": 0.7820644015381356,
+          "relaxed_recall": 0.8231728525065185,
+          "relaxed_f1": 0.7779365516466313,
+          "relaxed_f1_pooled": 0.8020922547565571
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.5536314734731056,
+          "dice": 0.696598064760936,
+          "iou_pooled": 0.5845001538338822,
+          "precision": 0.7467885778311996,
+          "recall": 0.728971120544476,
+          "area_ratio": 1.027027027027027,
+          "relaxed_precision": 0.7900148035817447,
+          "relaxed_recall": 0.7635053840764359,
+          "relaxed_f1": 0.7408420196088904,
+          "relaxed_f1_pooled": 0.7765339141733345
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.4672231550557936,
+          "dice": 0.6178870614301631,
+          "iou_pooled": 0.4947327126768919,
+          "precision": 0.700710115074264,
+          "recall": 0.6272857571183212,
+          "area_ratio": 0.9203035770852516,
+          "relaxed_precision": 0.7427749469543266,
+          "relaxed_recall": 0.6701213351195934,
+          "relaxed_f1": 0.6626203035330751,
+          "relaxed_f1_pooled": 0.7045801527848838
+        },
+        "filament": {
+          "images": 172,
+          "iou": 0.060153114959933945,
+          "dice": 0.10794499154486183,
+          "iou_pooled": 0.0727863009396375,
+          "precision": 0.184055481678487,
+          "recall": 0.10746096445824707,
+          "area_ratio": 0.5325169181101385,
+          "relaxed_precision": 0.2597055998817967,
+          "relaxed_recall": 0.1479145100069013,
+          "relaxed_f1": 0.15358078572684464,
+          "relaxed_f1_pooled": 0.18848052694482345
+        }
+      }
+    },
+    "171_193_211": {
+      "wavelengths": [
+        171,
+        193,
+        211
+      ],
+      "disk": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.6577960980279534,
+          "dice": 0.7729570615155301,
+          "iou_pooled": 0.683623734699928,
+          "precision": 0.8084247051493436,
+          "recall": 0.8157808551501061,
+          "area_ratio": 1.0303846402691512,
+          "relaxed_precision": 0.8553644087660848,
+          "relaxed_recall": 0.8532457293035479,
+          "relaxed_f1": 0.8191859337671362,
+          "relaxed_f1_pooled": 0.8543037554517569
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.6535508690878126,
+          "dice": 0.7835886421635576,
+          "iou_pooled": 0.6863334551651601,
+          "precision": 0.8154596376246732,
+          "recall": 0.8125355072230065,
+          "area_ratio": 1.0071154898741106,
+          "relaxed_precision": 0.8551996711827855,
+          "relaxed_recall": 0.8461332995937189,
+          "relaxed_f1": 0.824864954800793,
+          "relaxed_f1_pooled": 0.8506423281259164
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.6612743661339542,
+          "dice": 0.7917011902822764,
+          "iou_pooled": 0.6627836802813334,
+          "precision": 0.8140426920777462,
+          "recall": 0.7810357618956336,
+          "area_ratio": 0.9560276976664919,
+          "relaxed_precision": 0.8604988469844679,
+          "relaxed_recall": 0.8278134744747073,
+          "relaxed_f1": 0.8409839162974242,
+          "relaxed_f1_pooled": 0.8438397697507022
+        },
+        "filament": {
+          "images": 175,
+          "iou": 0.16804178781584864,
+          "dice": 0.27411738837020044,
+          "iou_pooled": 0.20182752571120383,
+          "precision": 0.3289881872656905,
+          "recall": 0.34304108232269487,
+          "area_ratio": 1.051365102784449,
+          "relaxed_precision": 0.44946494073422866,
+          "relaxed_recall": 0.4297944303370668,
+          "relaxed_f1": 0.36734899783272096,
+          "relaxed_f1_pooled": 0.43940965434120427
+        }
+      },
+      "central": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.6721271677691827,
+          "dice": 0.7847647558441938,
+          "iou_pooled": 0.6936820148736867,
+          "precision": 0.814298344793911,
+          "recall": 0.8240411808305729,
+          "area_ratio": 1.0375824959042617,
+          "relaxed_precision": 0.8634970524863647,
+          "relaxed_recall": 0.8623915489106317,
+          "relaxed_f1": 0.8321364997541109,
+          "relaxed_f1_pooled": 0.862943946637942
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.6261150577591139,
+          "dice": 0.7602061518567763,
+          "iou_pooled": 0.6644011459094524,
+          "precision": 0.8085218689457561,
+          "recall": 0.7884632821193521,
+          "area_ratio": 1.0009002925950934,
+          "relaxed_precision": 0.8520009408442707,
+          "relaxed_recall": 0.8265203247641935,
+          "relaxed_f1": 0.8069953743417184,
+          "relaxed_f1_pooled": 0.8390672298938481
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.6461476309635512,
+          "dice": 0.7739319737717062,
+          "iou_pooled": 0.6608720517181913,
+          "precision": 0.8154852086610951,
+          "recall": 0.7770681649991248,
+          "area_ratio": 0.952726251814854,
+          "relaxed_precision": 0.8601475041604904,
+          "relaxed_recall": 0.8230198770530869,
+          "relaxed_f1": 0.821269321651982,
+          "relaxed_f1_pooled": 0.8411742064669425
+        },
+        "filament": {
+          "images": 175,
+          "iou": 0.16995767298407322,
+          "dice": 0.2766710985746565,
+          "iou_pooled": 0.20449094994067604,
+          "precision": 0.33023502313540837,
+          "recall": 0.34940044858523117,
+          "area_ratio": 1.0522809763373542,
+          "relaxed_precision": 0.45149208096373755,
+          "relaxed_recall": 0.43744069185645273,
+          "relaxed_f1": 0.37072031857967075,
+          "relaxed_f1_pooled": 0.4443553310289228
+        }
+      }
+    },
+    "without_94_335": {
+      "wavelengths": [
+        131,
+        171,
+        193,
+        211,
+        304
+      ],
+      "disk": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.6533339322375644,
+          "dice": 0.7687862022597935,
+          "iou_pooled": 0.6792565169522251,
+          "precision": 0.7929754392777401,
+          "recall": 0.8256787627615486,
+          "area_ratio": 1.0601419685288525,
+          "relaxed_precision": 0.840533928744782,
+          "relaxed_recall": 0.8617365814212069,
+          "relaxed_f1": 0.8144646096618102,
+          "relaxed_f1_pooled": 0.8510032101236792
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.6552711322607914,
+          "dice": 0.7845174965390065,
+          "iou_pooled": 0.6882662987909919,
+          "precision": 0.8138106125310504,
+          "recall": 0.81690077659,
+          "area_ratio": 1.0127425427164785,
+          "relaxed_precision": 0.8534667816998396,
+          "relaxed_recall": 0.850141532721224,
+          "relaxed_f1": 0.8255317497367226,
+          "relaxed_f1_pooled": 0.8518009119573019
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.6785203609817236,
+          "dice": 0.8044869373214794,
+          "iou_pooled": 0.6771006711409396,
+          "precision": 0.8030124326522461,
+          "recall": 0.8119687260839854,
+          "area_ratio": 1.0029761904761905,
+          "relaxed_precision": 0.8529688004248897,
+          "relaxed_recall": 0.854915486383145,
+          "relaxed_f1": 0.8537579890910176,
+          "relaxed_f1_pooled": 0.8539410339652077
+        },
+        "filament": {
+          "images": 175,
+          "iou": 0.2717640597967081,
+          "dice": 0.4078324465042172,
+          "iou_pooled": 0.3102025519156403,
+          "precision": 0.4675331344325937,
+          "recall": 0.47965903463390475,
+          "area_ratio": 0.993809739260924,
+          "relaxed_precision": 0.6205035509430668,
+          "relaxed_recall": 0.5791564373544628,
+          "relaxed_f1": 0.5257105386893606,
+          "relaxed_f1_pooled": 0.5991174656745363
+        }
+      },
+      "central": {
+        "coronal_hole": {
+          "images": 90,
+          "iou": 0.6667535789620026,
+          "dice": 0.7799175606985802,
+          "iou_pooled": 0.6883065735244975,
+          "precision": 0.8012215988682382,
+          "recall": 0.830049916885148,
+          "area_ratio": 1.0500809985641544,
+          "relaxed_precision": 0.8512270400307483,
+          "relaxed_recall": 0.8666996087725147,
+          "relaxed_f1": 0.8268189724206865,
+          "relaxed_f1_pooled": 0.8588936472755344
+        },
+        "coronal_hole_nssc": {
+          "images": 485,
+          "iou": 0.626912843161307,
+          "dice": 0.7603018863918413,
+          "iou_pooled": 0.6657204035483437,
+          "precision": 0.8044406534430063,
+          "recall": 0.7942607749033964,
+          "area_ratio": 1.002459304368193,
+          "relaxed_precision": 0.8479999700609404,
+          "relaxed_recall": 0.8316700514034696,
+          "relaxed_f1": 0.8068088913286602,
+          "relaxed_f1_pooled": 0.8397556301872313
+        },
+        "active_region": {
+          "images": 98,
+          "iou": 0.6650659317843821,
+          "dice": 0.7888107299650357,
+          "iou_pooled": 0.6756038965646572,
+          "precision": 0.8042416605326985,
+          "recall": 0.8085709284450352,
+          "area_ratio": 0.9871207393942683,
+          "relaxed_precision": 0.8517901131350811,
+          "relaxed_recall": 0.8516647400246449,
+          "relaxed_f1": 0.8368261803070055,
+          "relaxed_f1_pooled": 0.8517274219661755
+        },
+        "filament": {
+          "images": 175,
+          "iou": 0.275109614509364,
+          "dice": 0.4117748310263053,
+          "iou_pooled": 0.314738070611914,
+          "precision": 0.4721178289697827,
+          "recall": 0.4856420376121463,
+          "area_ratio": 0.9783817905407182,
+          "relaxed_precision": 0.6276489241816705,
+          "relaxed_recall": 0.584729770531401,
+          "relaxed_f1": 0.53040685861825,
+          "relaxed_f1_pooled": 0.605429661559479
+        }
+      }
+    }
+  },
+  "by_source": {
+    "validation": {
+      "scss_net_v2": {
+        "t0.5": {
+          "disk": {
+            "coronal_hole": {
+              "images": 66,
+              "iou": 0.6614614678836689,
+              "dice": 0.7714466977465199,
+              "iou_pooled": 0.6885900890614296,
+              "precision": 0.8366451355130852,
+              "recall": 0.7955494299065815,
+              "area_ratio": 0.926421872138035,
+              "relaxed_precision": 0.873552196399636,
+              "relaxed_recall": 0.8402619770274092,
+              "relaxed_f1": 0.819520404010748,
+              "relaxed_f1_pooled": 0.8565837614887011
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 91,
+              "iou": 0.6973972751919144,
+              "dice": 0.8185983514057255,
+              "iou_pooled": 0.6976650661430945,
+              "precision": 0.8223179788571642,
+              "recall": 0.8215050594501487,
+              "area_ratio": 1.0084794981995586,
+              "relaxed_precision": 0.8641325050336676,
+              "relaxed_recall": 0.8683412757568431,
+              "relaxed_f1": 0.8648171581787092,
+              "relaxed_f1_pooled": 0.8662317781242367
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          },
+          "central": {
+            "coronal_hole": {
+              "images": 66,
+              "iou": 0.6747998508352839,
+              "dice": 0.7813234458177675,
+              "iou_pooled": 0.7075864683355088,
+              "precision": 0.8460379554825301,
+              "recall": 0.8121664017246366,
+              "area_ratio": 0.935546308449483,
+              "relaxed_precision": 0.8826439555288864,
+              "relaxed_recall": 0.8559498233582453,
+              "relaxed_f1": 0.8294264630948499,
+              "relaxed_f1_pooled": 0.8690919604081014
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 91,
+              "iou": 0.6952569786879712,
+              "dice": 0.8144938549738674,
+              "iou_pooled": 0.6995808629822473,
+              "precision": 0.828082171200016,
+              "recall": 0.8184527050438054,
+              "area_ratio": 1.004133654839821,
+              "relaxed_precision": 0.8672330153812253,
+              "relaxed_recall": 0.8654374762824003,
+              "relaxed_f1": 0.8596957856620436,
+              "relaxed_f1_pooled": 0.8663343154873905
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          }
+        },
+        "chosen": {
+          "disk": {
+            "coronal_hole": {
+              "images": 66,
+              "iou": 0.6661466079487345,
+              "dice": 0.7752207408398452,
+              "iou_pooled": 0.6961552229495763,
+              "precision": 0.812733911928086,
+              "recall": 0.8291556032099151,
+              "area_ratio": 0.9996740352469895,
+              "relaxed_precision": 0.8561864468144531,
+              "relaxed_recall": 0.8671941947984516,
+              "relaxed_f1": 0.823263309341181,
+              "relaxed_f1_pooled": 0.861655165915898
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 91,
+              "iou": 0.6981415852468739,
+              "dice": 0.8190358420970453,
+              "iou_pooled": 0.6986782261968092,
+              "precision": 0.8112839790258337,
+              "recall": 0.8342649169014105,
+              "area_ratio": 1.0415088123867566,
+              "relaxed_precision": 0.8549476967510633,
+              "relaxed_recall": 0.8786418670393955,
+              "relaxed_f1": 0.8649654642834812,
+              "relaxed_f1_pooled": 0.8666328595701939
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          },
+          "central": {
+            "coronal_hole": {
+              "images": 66,
+              "iou": 0.6796665745867431,
+              "dice": 0.7853837882995389,
+              "iou_pooled": 0.7138045659809332,
+              "precision": 0.8222084689926215,
+              "recall": 0.8440904742009093,
+              "area_ratio": 1.004621263726804,
+              "relaxed_precision": 0.8656250602038261,
+              "relaxed_recall": 0.8810603944216311,
+              "relaxed_f1": 0.833215144742146,
+              "relaxed_f1_pooled": 0.8732745268414348
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 91,
+              "iou": 0.6963164370308602,
+              "dice": 0.8151388129191779,
+              "iou_pooled": 0.7011125877580556,
+              "precision": 0.8174571367842407,
+              "recall": 0.8312560840799221,
+              "area_ratio": 1.0306985294117648,
+              "relaxed_precision": 0.8583935968432035,
+              "relaxed_recall": 0.875843521589203,
+              "relaxed_f1": 0.8599923805131586,
+              "relaxed_f1_pooled": 0.8670307684895475
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          }
+        }
+      },
+      "nssc_v2": {
+        "t0.5": {
+          "disk": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 604,
+              "iou": 0.651039793186227,
+              "dice": 0.778261409749119,
+              "iou_pooled": 0.6863833388631009,
+              "precision": 0.8100234828906238,
+              "recall": 0.818076405944307,
+              "area_ratio": 1.0175335508041357,
+              "relaxed_precision": 0.8529347830154372,
+              "relaxed_recall": 0.8503961571476891,
+              "relaxed_f1": 0.8206200759370872,
+              "relaxed_f1_pooled": 0.8516635783114014
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          },
+          "central": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 603,
+              "iou": 0.6258670671713344,
+              "dice": 0.7582904334311786,
+              "iou_pooled": 0.6650574059955137,
+              "precision": 0.8027106130313324,
+              "recall": 0.7950069563627172,
+              "area_ratio": 0.9873231132075472,
+              "relaxed_precision": 0.847894361385299,
+              "relaxed_recall": 0.8310941048865039,
+              "relaxed_f1": 0.8050451913482308,
+              "relaxed_f1_pooled": 0.8394101799621915
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          }
+        },
+        "chosen": {
+          "disk": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 604,
+              "iou": 0.651039793186227,
+              "dice": 0.778261409749119,
+              "iou_pooled": 0.6863833388631009,
+              "precision": 0.8100234828906238,
+              "recall": 0.818076405944307,
+              "area_ratio": 1.0175335508041357,
+              "relaxed_precision": 0.8529347830154372,
+              "relaxed_recall": 0.8503961571476891,
+              "relaxed_f1": 0.8206200759370872,
+              "relaxed_f1_pooled": 0.8516635783114014
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          },
+          "central": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 603,
+              "iou": 0.6258670671713344,
+              "dice": 0.7582904334311786,
+              "iou_pooled": 0.6650574059955137,
+              "precision": 0.8027106130313324,
+              "recall": 0.7950069563627172,
+              "area_ratio": 0.9873231132075472,
+              "relaxed_precision": 0.847894361385299,
+              "relaxed_recall": 0.8310941048865039,
+              "relaxed_f1": 0.8050451913482308,
+              "relaxed_f1_pooled": 0.8394101799621915
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          }
+        }
+      },
+      "magfilo_v2": {
+        "t0.5": {
+          "disk": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 142,
+              "iou": 0.2675591843482055,
+              "dice": 0.40493166326357527,
+              "iou_pooled": 0.3084671864501815,
+              "precision": 0.48471774928601813,
+              "recall": 0.45897253328155,
+              "area_ratio": 0.9330543933054394,
+              "relaxed_precision": 0.6438217779668226,
+              "relaxed_recall": 0.5613092541049043,
+              "relaxed_f1": 0.5243731829517053,
+              "relaxed_f1_pooled": 0.5997407955644475
+            }
+          },
+          "central": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 142,
+              "iou": 0.2695706944410487,
+              "dice": 0.4074063229161687,
+              "iou_pooled": 0.31125453851983576,
+              "precision": 0.4894952909925139,
+              "recall": 0.46085413167679995,
+              "area_ratio": 0.9198448610213316,
+              "relaxed_precision": 0.6516035553201268,
+              "relaxed_recall": 0.562688395221087,
+              "relaxed_f1": 0.5275668034947184,
+              "relaxed_f1_pooled": 0.6038906190558538
+            }
+          }
+        },
+        "chosen": {
+          "disk": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 142,
+              "iou": 0.26767519452971256,
+              "dice": 0.4051114998714774,
+              "iou_pooled": 0.30830263398102337,
+              "precision": 0.4689326678675429,
+              "recall": 0.47369480944469616,
+              "area_ratio": 0.9966216216216216,
+              "relaxed_precision": 0.6298405872427075,
+              "relaxed_recall": 0.5736437453700707,
+              "relaxed_f1": 0.5251065266638473,
+              "relaxed_f1_pooled": 0.6004301072496658
+            }
+          },
+          "central": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 142,
+              "iou": 0.26962686877684194,
+              "dice": 0.40752137859477366,
+              "iou_pooled": 0.3110328582188725,
+              "precision": 0.4734889427711723,
+              "recall": 0.47548570213202884,
+              "area_ratio": 0.9854423292273237,
+              "relaxed_precision": 0.6374192982968654,
+              "relaxed_recall": 0.5749437106249404,
+              "relaxed_f1": 0.5282995887881871,
+              "relaxed_f1_pooled": 0.6045717559671644
+            }
+          }
+        }
+      }
+    },
+    "test": {
+      "scss_net_v2": {
+        "t0.5": {
+          "disk": {
+            "coronal_hole": {
+              "images": 90,
+              "iou": 0.6565149624542532,
+              "dice": 0.7718747706057649,
+              "iou_pooled": 0.6818543345373715,
+              "precision": 0.8286512644857111,
+              "recall": 0.7937713534822601,
+              "area_ratio": 0.9773994076252439,
+              "relaxed_precision": 0.8698412296419172,
+              "relaxed_recall": 0.8364682098453452,
+              "relaxed_f1": 0.8175736342292392,
+              "relaxed_f1_pooled": 0.8528283550103162
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 98,
+              "iou": 0.6774900625635126,
+              "dice": 0.8037605616355099,
+              "iou_pooled": 0.67553710997562,
+              "precision": 0.8090935475649229,
+              "recall": 0.8036307711218194,
+              "area_ratio": 0.9814057809233493,
+              "relaxed_precision": 0.8575078045927395,
+              "relaxed_recall": 0.8477628145939088,
+              "relaxed_f1": 0.8526748472918105,
+              "relaxed_f1_pooled": 0.8526074650890535
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          },
+          "central": {
+            "coronal_hole": {
+              "images": 90,
+              "iou": 0.6699364887078154,
+              "dice": 0.7828700837174919,
+              "iou_pooled": 0.6901678128612176,
+              "precision": 0.8381233937055981,
+              "recall": 0.796317040583555,
+              "area_ratio": 0.9722500652602676,
+              "relaxed_precision": 0.8814485304141905,
+              "relaxed_recall": 0.8402036014037175,
+              "relaxed_f1": 0.8299426624846892,
+              "relaxed_f1_pooled": 0.8603320218051423
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 98,
+              "iou": 0.6633588192969966,
+              "dice": 0.7880012806933228,
+              "iou_pooled": 0.6732466129409017,
+              "precision": 0.8102950220519759,
+              "recall": 0.7992190600644371,
+              "area_ratio": 0.9699865879973393,
+              "relaxed_precision": 0.8563406019925849,
+              "relaxed_recall": 0.8432348868365,
+              "relaxed_f1": 0.8358103314802241,
+              "relaxed_f1_pooled": 0.8497372142171838
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          }
+        },
+        "chosen": {
+          "disk": {
+            "coronal_hole": {
+              "images": 90,
+              "iou": 0.6573719271000393,
+              "dice": 0.7722232488941715,
+              "iou_pooled": 0.6823354600992937,
+              "precision": 0.7983921652318458,
+              "recall": 0.8243768321035075,
+              "area_ratio": 1.046989842132505,
+              "relaxed_precision": 0.8459145294459706,
+              "relaxed_recall": 0.8597594258566663,
+              "relaxed_f1": 0.8176560426530881,
+              "relaxed_f1_pooled": 0.852780788379029
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 98,
+              "iou": 0.6787869809089466,
+              "dice": 0.8046916300318547,
+              "iou_pooled": 0.6765843849001315,
+              "precision": 0.7981174241990683,
+              "recall": 0.8162840348209857,
+              "area_ratio": 1.005815311982932,
+              "relaxed_precision": 0.8484639509196836,
+              "relaxed_recall": 0.8581289207630882,
+              "relaxed_f1": 0.853534853704151,
+              "relaxed_f1_pooled": 0.8532690679660058
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          },
+          "central": {
+            "coronal_hole": {
+              "images": 90,
+              "iou": 0.6704312981315707,
+              "dice": 0.7829888959087961,
+              "iou_pooled": 0.6905169167661457,
+              "precision": 0.8071421213313105,
+              "recall": 0.8269579964163466,
+              "area_ratio": 1.0556155638584652,
+              "relaxed_precision": 0.8572441984604147,
+              "relaxed_recall": 0.8630895697457142,
+              "relaxed_f1": 0.8297704421359089,
+              "relaxed_f1_pooled": 0.8601569533657579
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 98,
+              "iou": 0.6648003433119247,
+              "dice": 0.7890358352155458,
+              "iou_pooled": 0.6746566219868481,
+              "precision": 0.7995041353338554,
+              "recall": 0.8120440834181114,
+              "area_ratio": 0.9984710803196475,
+              "relaxed_precision": 0.8474388572930157,
+              "relaxed_recall": 0.8538467271060335,
+              "relaxed_f1": 0.8367616265167905,
+              "relaxed_f1_pooled": 0.8506307246207722
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          }
+        }
+      },
+      "nssc_v2": {
+        "t0.5": {
+          "disk": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 485,
+              "iou": 0.6580779632404486,
+              "dice": 0.7864053536163147,
+              "iou_pooled": 0.690536284824192,
+              "precision": 0.8169642395651007,
+              "recall": 0.8169226908004145,
+              "area_ratio": 1.0002026506707737,
+              "relaxed_precision": 0.8561620725116079,
+              "relaxed_recall": 0.8507495486913081,
+              "relaxed_f1": 0.8274480050491219,
+              "relaxed_f1_pooled": 0.8534472291922798
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          },
+          "central": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 485,
+              "iou": 0.6291380434660898,
+              "dice": 0.7616896262333054,
+              "iou_pooled": 0.667538099035951,
+              "precision": 0.8087364853559155,
+              "recall": 0.7926787361312245,
+              "area_ratio": 0.9866920152091255,
+              "relaxed_precision": 0.8517194550846787,
+              "relaxed_recall": 0.8309009179292517,
+              "relaxed_f1": 0.8082599880102463,
+              "relaxed_f1_pooled": 0.8411813958729509
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          }
+        },
+        "chosen": {
+          "disk": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 485,
+              "iou": 0.6580779632404486,
+              "dice": 0.7864053536163147,
+              "iou_pooled": 0.690536284824192,
+              "precision": 0.8169642395651007,
+              "recall": 0.8169226908004145,
+              "area_ratio": 1.0002026506707737,
+              "relaxed_precision": 0.8561620725116079,
+              "relaxed_recall": 0.8507495486913081,
+              "relaxed_f1": 0.8274480050491219,
+              "relaxed_f1_pooled": 0.8534472291922798
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          },
+          "central": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 485,
+              "iou": 0.6291380434660898,
+              "dice": 0.7616896262333054,
+              "iou_pooled": 0.667538099035951,
+              "precision": 0.8087364853559155,
+              "recall": 0.7926787361312245,
+              "area_ratio": 0.9866920152091255,
+              "relaxed_precision": 0.8517194550846787,
+              "relaxed_recall": 0.8309009179292517,
+              "relaxed_f1": 0.8082599880102463,
+              "relaxed_f1_pooled": 0.8411813958729509
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            }
+          }
+        }
+      },
+      "magfilo_v2": {
+        "t0.5": {
+          "disk": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 175,
+              "iou": 0.2906349873456241,
+              "dice": 0.430197973037293,
+              "iou_pooled": 0.33274431038826524,
+              "precision": 0.4977049454891842,
+              "recall": 0.5009799066454529,
+              "area_ratio": 0.9720769881113793,
+              "relaxed_precision": 0.6552393713068464,
+              "relaxed_recall": 0.6034749807706492,
+              "relaxed_f1": 0.5509316986285197,
+              "relaxed_f1_pooled": 0.6282927756356058
+            }
+          },
+          "central": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 175,
+              "iou": 0.2934165066020314,
+              "dice": 0.43328140056427106,
+              "iou_pooled": 0.3368118751458367,
+              "precision": 0.5019554133652905,
+              "recall": 0.5058661145617668,
+              "area_ratio": 0.9517919557273739,
+              "relaxed_precision": 0.6620532107833959,
+              "relaxed_recall": 0.608043262594893,
+              "relaxed_f1": 0.5547772868978879,
+              "relaxed_f1_pooled": 0.6338998693940343
+            }
+          }
+        },
+        "chosen": {
+          "disk": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 175,
+              "iou": 0.2895631709028545,
+              "dice": 0.42898762207543345,
+              "iou_pooled": 0.3317534741070459,
+              "precision": 0.4823576999156484,
+              "recall": 0.5151622114280295,
+              "area_ratio": 1.028618232345556,
+              "relaxed_precision": 0.6414023075822675,
+              "relaxed_recall": 0.6146121993109044,
+              "relaxed_f1": 0.550501937313014,
+              "relaxed_f1_pooled": 0.6277215442062656
+            }
+          },
+          "central": {
+            "coronal_hole": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "coronal_hole_nssc": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "active_region": {
+              "images": 0,
+              "iou": NaN,
+              "dice": NaN,
+              "iou_pooled": NaN,
+              "precision": NaN,
+              "recall": NaN,
+              "area_ratio": NaN,
+              "relaxed_precision": NaN,
+              "relaxed_recall": NaN,
+              "relaxed_f1": NaN,
+              "relaxed_f1_pooled": NaN
+            },
+            "filament": {
+              "images": 175,
+              "iou": 0.29232061722349395,
+              "dice": 0.43206430018895503,
+              "iou_pooled": 0.33574648034387344,
+              "precision": 0.48644028480948825,
+              "recall": 0.5201054606625258,
+              "area_ratio": 1.015625,
+              "relaxed_precision": 0.6480373963733183,
+              "relaxed_recall": 0.6191824102829537,
+              "relaxed_f1": 0.5543768922587836,
+              "relaxed_f1_pooled": 0.6332813848588453
+            }
+          }
+        }
+      }
+    }
+  },
+  "validation_balanced": {
+    "t0.5": 0.633567929803379,
+    "chosen": 0.6351086282614207
+  },
+  "best_epoch": 123,
+  "epochs_run": 152
+}

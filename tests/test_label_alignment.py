@@ -1,18 +1,12 @@
-"""Darkness scan (data.label_alignment), the AIA alignment contract, and the diagnostic
-whole-disk registration (data.gong_registration), on synthetic images."""
+"""Darkness scan (data.label_alignment), the AIA alignment contract, and resampling GONG
+frames onto the canonical grid (data.gong.gong_to_canonical), on synthetic images."""
 
 import numpy as np
 import pytest
 from scipy.ndimage import gaussian_filter
 from test_magfilo import coco, synthetic_disk
 
-from solarsight.data.gong import LimbFit, fit_limb
-from solarsight.data.gong_registration import (
-    RegistrationParams,
-    fit_band,
-    gong_to_canonical,
-    similarity_matrix,
-)
+from solarsight.data.gong import LimbFit, fit_limb, gong_to_canonical
 from solarsight.data.label_alignment import (
     flatten,
     rotation_matrix,
@@ -88,7 +82,7 @@ def test_alignment_apply_invert_round_trip():
     pts = [(0.3, -0.4), (0.7, 0.1)]
     np.testing.assert_allclose(alignment().invert(alignment().apply(pts)), pts, atol=1e-12)
     m = np.array(alignment().matrix())
-    np.testing.assert_allclose(m, similarity_matrix(0.3, 1.01), atol=1e-12)
+    np.testing.assert_allclose(m, rotation_matrix(0.3, 1.01), atol=1e-12)
 
 
 def test_convert_file_applies_and_records_alignment():
@@ -107,16 +101,22 @@ def test_convert_file_applies_and_records_alignment():
     assert type(aligned).model_validate_json(aligned.model_dump_json()) == aligned
 
 
-def test_diagnostic_registration_recovers_known_transform():
+def test_gong_to_canonical_resamples_onto_the_canonical_disk():
     c0, r0 = canonical_center(SIZE), canonical_radius(SIZE)
     rng = np.random.default_rng(3)
     src = gaussian_filter(rng.normal(size=(SIZE, SIZE)), 2.5).astype(np.float32)
-    src[radius_grid(SIZE) >= 1] = 0
-    known = similarity_matrix(1.2, 1.02, 0.004, -0.003)
     identity = LimbFit(cx=c0, cy=c0, radius=r0, rms=0, n_points=1, n_rays=1)
-    dst = gong_to_canonical(src, identity, SIZE, known)
-    params = RegistrationParams(size=SIZE, bands=((1.0, 6.0),))
-    fit = fit_band(gong_to_canonical(src, identity, SIZE), dst, (1.0, 6.0), params)
-    assert fit.rotation_deg == pytest.approx(1.2, abs=0.1)
-    assert fit.scale == pytest.approx(1.02, abs=0.002)
-    assert (fit.shift_x, fit.shift_y) == pytest.approx((0.004, -0.003), abs=0.002)
+    np.testing.assert_allclose(gong_to_canonical(src, identity, SIZE), src, atol=1e-5)
+
+    gray = synthetic_disk()  # 2048 px GONG-like frame, disk of 903 px off centre
+    fit = fit_limb(gray)
+    r = radius_grid(SIZE)
+    out = gong_to_canonical(gray, fit, SIZE)
+    assert out[r < 0.9].mean() == pytest.approx(0.55, abs=0.02)
+    assert out[(r > 1.05) & (r < 1.2)].mean() == pytest.approx(0.05, abs=0.02)
+
+    shift = np.array([[1.0, 0.0, 0.25], [0.0, 1.0, 0.0]])  # +0.25 R in x, disk-normalised
+    moved = gong_to_canonical(gray, fit, SIZE, shift) > 0.3
+    still = out > 0.3
+    centre_x = lambda m: np.nonzero(m)[1].mean()  # noqa: E731
+    assert centre_x(moved) - centre_x(still) == pytest.approx(0.25 * r0, abs=1.0)

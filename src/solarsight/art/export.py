@@ -19,8 +19,6 @@ from pathlib import Path
 import numpy as np
 
 MM_PER_INCH = 25.4
-LETTER_IN = (8.5, 11.0)
-A4_MM = (210.0, 297.0)
 
 
 @dataclass(frozen=True)
@@ -144,16 +142,37 @@ def place(image: np.ndarray, spec: PrintSpec, background=(0.0, 0.0, 0.0),
     return (canvas, pl) if return_placement else canvas
 
 
-def quantize(x01: np.ndarray, bits: int = 8, dither: bool = True, seed: int = 0) -> np.ndarray:
-    """[0, 1] float -> uint8 (bits=8) or uint16 (bits=16), with triangular (TPDF) dither."""
+def quantize(x01: np.ndarray, bits: int = 8, dither: bool = True, seed: int = 0,
+             noise: str = "tpdf") -> np.ndarray:
+    """[0, 1] float -> uint8 (bits=8) or uint16 (bits=16), dithered. NaN maps to 0.
+
+    ``noise="tpdf"`` (default): triangular dither, two uniform draws, rounded (float64).
+    ``noise="rpdf"``: one uniform draw in [0, 1), then floor (float32, ~3x faster on 4K
+    frames): the film renders' per-frame grain (``seed`` = frame number, so it moves).
+    """
     if bits not in (8, 16):
         raise ValueError("bits must be 8 or 16")
+    if noise not in ("tpdf", "rpdf"):
+        raise ValueError("noise must be 'tpdf' or 'rpdf'")
     top = (1 << bits) - 1
-    x = np.clip(np.nan_to_num(np.asarray(x01, dtype=np.float64), nan=0.0), 0, 1) * top
-    if dither:
-        rng = np.random.default_rng(seed)
-        x = x + rng.random(x.shape) - rng.random(x.shape)
-    return np.clip(np.rint(x), 0, top).astype(np.uint8 if bits == 8 else np.uint16)
+    dtype = np.uint8 if bits == 8 else np.uint16
+    rpdf = dither and noise == "rpdf"
+    x = np.array(x01, dtype=np.float32 if rpdf else np.float64)  # a copy, worked in place
+    np.fmax(x, 0, out=x)  # fmax/fmin: NaN -> 0, +-inf -> 1 / 0
+    np.fmin(x, 1, out=x)
+    x *= top
+    rng = np.random.default_rng(seed)
+    if rpdf:
+        x += rng.random(x.shape, dtype=np.float32)
+        np.floor(x, out=x)
+        np.minimum(x, top, out=x)  # top + (1 - 2**-24) rounds to top + 1 in float32
+    else:
+        if dither:
+            x += rng.random(x.shape)
+            x -= rng.random(x.shape)
+        np.rint(x, out=x)
+        np.clip(x, 0, top, out=x)
+    return x.astype(dtype)
 
 
 def srgb_icc() -> bytes:

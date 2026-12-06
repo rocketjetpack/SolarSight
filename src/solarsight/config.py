@@ -9,6 +9,9 @@ from pydantic import BaseModel, ConfigDict, Field, model_validator
 from solarsight.preprocessing.splits import SplitConfig
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
+SelectionMetric = Literal["iou", "relaxed_f1"]
+RegionLoss = Literal["dice", "tolerant_dice", "cldice"]
+LossWeighting = Literal["pixels", "outputs"]
 
 
 class _Config(BaseModel):
@@ -39,9 +42,11 @@ class QCConfig(_Config):
     exclude_frames: list[str] = []
     # Decisions from the frame review app (app/frame_review.py); rejected frames are excluded.
     review_file: Path | None = None
-    # Flags that make a frame unavailable.
+    # Flags that make a frame unavailable. unknown_byte_scaling: a Helioviewer file made with
+    # a jp2gen setup whose byte scaling isn't known (intensity.frame_scaling).
     exclude_flags: list[str] = [
         "header_size", "header_center", "header_radius", "sha256_mismatch", "missing_pixels",
+        "unknown_byte_scaling",
     ]
     rolling_window_days: float = 27.0
     outlier_z: float = 4.0
@@ -97,8 +102,24 @@ class AugmentationConfig(_Config):
     channel_offset: float = 0.1  # z-score units
 
 
+class ExtraCache(_Config):
+    """A further cache trained on together with ``DataConfig.cache`` (combined training)."""
+
+    cache: Path
+    # This cache's label features -> the model outputs they train. A feature not listed trains
+    # the output of the same name, sharing it with the other caches' labels for that feature;
+    # e.g. {coronal_hole: coronal_hole_nssc} gives this cache's CH labels an output of its own.
+    rename: dict[str, str] = {}
+
+
 class DataConfig(_Config):
     cache: Path
+    # Caches whose samples join every split of ``cache`` (one model trained on several label
+    # sets at once). They must normalise inputs exactly as ``cache`` does (checked when the
+    # dataset is built). ``features`` names the model outputs; a sample trains only the
+    # outputs its cache has labels for, and validation weights every cache equally
+    # (evaluate.balanced_metric).
+    extra_caches: list[ExtraCache] = []
     image_size: int = Field(default=512, gt=0)
     features: list[str] = ["coronal_hole", "active_region"]
     input_max_radius: float = 1.1
@@ -151,6 +172,11 @@ class TrainConfig(_Config):
     # torch.compile the training forward pass (GPU only). Validation, image logging and
     # checkpoints use the uncompiled module, which shares the same weights.
     compile_model: bool = True
+    # Keep the model and its inputs in channels-last memory layout (faster convolutions on
+    # tensor-core GPUs; compiled ResNet-34 U-Net on an RTX A6000: -12% step time at 1024 px,
+    # -30% at 512 px). Off by default so runs trained before this option evaluate exactly as
+    # they did; configs/train*.yaml turn it on.
+    channels_last: bool = False
     # The validation mean IoU is smoothed with a rolling mean over this many epochs
     # before the learning-rate and stopping rules look at it.
     smooth_epochs: int = Field(default=5, gt=0)
@@ -175,14 +201,44 @@ class TrainConfig(_Config):
     relaxed_tolerance_px: int | None = Field(default=None, ge=1)
     # Validation score for checkpoint selection, the plateau rules and threshold choice:
     # mean over features of the per-image IoU, or of the per-image tolerant F1 (needs
-    # relaxed_tolerance_px).
-    selection_metric: Literal["iou", "relaxed_f1"] = "iou"
+    # relaxed_tolerance_px). A mapping {feature: metric} scores each output by its own metric
+    # (unlisted features: iou), for a model with outputs judged differently, e.g. tolerant F1
+    # for filaments and IoU for coronal holes.
+    selection_metric: SelectionMetric | dict[str, SelectionMetric] = "iou"
+    # Loss = BCE + a region term (solarsight.training.losses.segmentation_loss). How a
+    # multi-output model's outputs share it: "pixels" weighs each output by its share of the
+    # labels (the general model: NSSC CH 66%, filament 15%, SCSS CH 10%, AR 9%); "outputs"
+    # weighs them equally.
+    loss_weighting: LossWeighting = "pixels"
+    # Region term per output (unlisted outputs: dice, the DML1 Dice loss). tolerant_dice:
+    # Dice in which predicted and labelled pixels within loss_tolerance_px of each other
+    # overlap; cldice: (1 - cldice_weight) x Dice + cldice_weight x clDice (Shit et al. 2021),
+    # with cldice_iterations soft erosions (at least the widest structure's half-width; MAGFiLO
+    # filaments at 512 px: median 2 px, 99th percentile 4.1, max 6).
+    region_loss: dict[str, RegionLoss] = {}
+    loss_tolerance_px: int = Field(default=1, ge=1)
+    cldice_iterations: int = Field(default=5, ge=1)
+    cldice_weight: float = Field(default=0.5, gt=0, le=1)
 
     @model_validator(mode="after")
     def relaxed_needs_tolerance(self):
-        if self.selection_metric == "relaxed_f1" and self.relaxed_tolerance_px is None:
+        metrics = (self.selection_metric.values() if isinstance(self.selection_metric, dict)
+                   else [self.selection_metric])
+        if "relaxed_f1" in metrics and self.relaxed_tolerance_px is None:
             raise ValueError("selection_metric relaxed_f1 needs relaxed_tolerance_px")
         return self
+
+    def selection_keys(self, features: list[str]) -> dict[str, str]:
+        """The selection metric of each feature."""
+        if isinstance(self.selection_metric, str):
+            return {feature: self.selection_metric for feature in features}
+        return {feature: self.selection_metric.get(feature, "iou") for feature in features}
+
+    @property
+    def selection_name(self) -> str:
+        """The validation score's name in logs and history.csv (val_mean_<name>): the metric,
+        or "score" when it is set per feature."""
+        return self.selection_metric if isinstance(self.selection_metric, str) else "score"
     # Channel subsets for the test-time ablation (others are treated as missing).
     ablation_subsets: dict[str, list[int]] = {
         "all": [94, 131, 171, 193, 211, 304, 335],
@@ -210,3 +266,17 @@ class FilamentCacheConfig(_Config):
     # (an empty target); "exclude" -> no usable label. Near solar minimum these are mostly
     # genuinely quiet disks, often with all three annotators agreeing on nothing.
     empty_frames: Literal["negative", "exclude"] = "negative"
+
+
+class NsscCacheConfig(_Config):
+    """A cache of NSSC coronal-hole masks on the daily-sweep AIA frames, in the
+    training-cache layout (preprocessing.nssc_cache)."""
+
+    name: str = Field(min_length=1)
+    masks: Path  # NSSC "Situation Awareness Dataset/CH/CH_npy" (AIAYYYYMMDD_HHMM_0193.npy)
+    frames_cache: Path  # daily cache whose frames the masks are put on (images hard-linked)
+    train_cache: Path  # the frames cache's normalisation must equal this cache's
+    output_root: Path
+    splits_dir: Path
+    splits: SplitConfig
+    max_gap_hours: float = Field(default=12.0, gt=0)  # mask time to frame time

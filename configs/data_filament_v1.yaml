@@ -1,0 +1,37 @@
+# configs/data_filament.yaml on magfilo_v1, the cache the 512 px filament baselines
+# (filament_512_lr5e4_s42..44) trained on, so loss and encoder variants compare like for
+# like. v2 differs only in the January 2011 frames' byte scaling.
+
+# Dataset settings for a filament model (MAGFiLO labels on AIA; solarsight.config.DataConfig).
+# The cache is built by scripts/build_filament_cache.py from configs/filament_cache.yaml, with
+# the CH/AR cache's normalisation, so inputs are identical to configs/data.yaml's.
+
+cache: data/processed/magfilo_v1
+image_size: 512
+features: [filament]
+
+# Up to three annotators per frame: soft target = fraction of annotators marking a pixel.
+# Metrics count a pixel as filament where at least half of them do.
+annotator_votes: mean
+
+# MAGFiLO annotators were told to ignore filaments "close to the limb of the solar disk
+# (roughly beyond +-70 deg from the central meridian)", and small or faint ones
+# (Ahmadzadeh et al. 2024, Sci. Data 11, 1031). Beyond 70 deg the labels say nothing, so the
+# loss and metrics leave that ~6% of the disk out (B0 from each sample's time).
+label_max_cmd_deg: {filament: 70}
+
+input_max_radius: 1.1
+fill_value: 0.0
+geometry_channel: true
+availability_planes: true
+loss_max_radius: 1.0
+
+channel_dropout: 0.3
+exclude_flagged_labels: false
+
+augmentation:
+  flip_horizontal: 0.5
+  flip_vertical: 0.5
+  rotation_degrees: 10
+  radius_scale_jitter: 0.02
+  channel_offset: 0.1

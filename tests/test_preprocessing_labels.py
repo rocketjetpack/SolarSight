@@ -165,3 +165,32 @@ def test_central_meridian_distance():
     tilted = central_meridian_distance(size, 7.0)  # north pole tilted toward us
     top = c0 - int(canonical_radius(size)) + 1
     assert tilted[top, c0] > 90 and flat[top, c0] < 90  # over the pole: the far side
+
+
+@pytest.mark.parametrize("polygon", [
+    [(-0.2, -0.15), (0.25, -0.1), (0.1, 0.2)],  # mid-disk
+    [(0.45, 0.45), (1.27, 0.6), (0.6, 1.27)],  # from the disk to the image edge: clipped window
+])
+def test_contrast_surface_matches_brute_force_shifts(polygon):
+    from solarsight.preprocessing.geometry import radius_grid
+    from solarsight.preprocessing.labels import contrast_surface, rasterize
+
+    size, s = 64, 3
+    image = np.random.default_rng(1).integers(1, 255, (size, size)).astype(np.uint8)
+    got = contrast_surface(image, [polygon], s, -1.0)
+
+    disk = (radius_grid(size) < 0.95).astype(np.float64)
+    img = image.astype(np.float64) * disk
+    rows, cols = np.nonzero(rasterize([polygon], size))
+    expected = np.full((2 * s + 1, 2 * s + 1), np.nan)
+    for dy in range(-s, s + 1):
+        for dx in range(-s, s + 1):
+            r, c = rows + dy, cols + dx
+            inside = (r >= 0) & (r < size) & (c >= 0) & (c < size)  # zero beyond the edge
+            num, den = img[r[inside], c[inside]].sum(), disk[r[inside], c[inside]].sum()
+            if den > 10:
+                expected[dy + s, dx + s] = -num / den / (img.sum() / disk.sum())
+    expected -= expected[s, s]
+    assert np.isfinite(expected).sum() > 10  # finite shifts exist, so values are compared
+    np.testing.assert_array_equal(np.isnan(got), np.isnan(expected))
+    np.testing.assert_allclose(got[np.isfinite(got)], expected[np.isfinite(expected)], atol=1e-12)

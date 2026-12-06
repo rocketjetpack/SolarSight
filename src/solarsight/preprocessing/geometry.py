@@ -104,6 +104,16 @@ def transform_points(affine: np.ndarray, points: np.ndarray) -> np.ndarray:
     return points @ affine[:, :2].T + affine[:, 2]
 
 
+def fit_circle(x: np.ndarray, y: np.ndarray) -> tuple[float, float, float]:
+    """Algebraic least-squares circle (Kasa): x^2 + y^2 + D x + E y + F = 0 -> (cx, cy, r)."""
+    x, y = np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
+    a = np.column_stack([x, y, np.ones_like(x)])
+    b = -(x * x + y * y)
+    (d, e, f), *_ = np.linalg.lstsq(a, b, rcond=None)
+    cx, cy = -d / 2, -e / 2
+    return float(cx), float(cy), float(np.sqrt(max(cx * cx + cy * cy - f, 0.0)))
+
+
 def warp_to_canonical(image: np.ndarray, affine: np.ndarray, size: int) -> np.ndarray:
     """Resample an image onto the canonical grid (bilinear; outside the source is 0)."""
     return cv2.warpAffine(
@@ -140,21 +150,50 @@ def disk_mask(size: int, max_radius: float = 1.0) -> np.ndarray:
     return radius_grid(size) <= max_radius
 
 
-def central_meridian_distance(size: int, b0_deg: float) -> np.ndarray:
-    """|Heliographic longitude from the central meridian| (degrees) for every pixel of the
-    canonical grid; NaN off the disk.
-
-    Orthographic projection (observer at infinity; at 1 AU the error is ~0.3% of a radius).
-    With X west, Y north and Z toward the observer (unit sphere), and B0 the heliographic
-    latitude of disk centre: sin(lat) = Y cos B0 + Z sin B0 and
-    lon = atan2(X, Z cos B0 - Y sin B0).
-    """
+@lru_cache(maxsize=8)
+def disk_coordinates(size: int) -> tuple[np.ndarray, np.ndarray]:
+    """(x west, y north) of every pixel of the canonical grid, in solar radii (float64)."""
     c0, r0 = canonical_center(size), canonical_radius(size)
     yy, xx = np.mgrid[0:size, 0:size]
     x = (xx - c0) / r0
     y = -(yy - c0) / r0  # rows grow southward
+    for a in (x, y):
+        a.setflags(write=False)
+    return x, y
+
+
+def to_heliographic(x, y, b0_deg: float) -> tuple[np.ndarray, np.ndarray]:
+    """Disk-normalised points (x west, y NORTH, solar radii) -> heliographic (latitude,
+    longitude from the central meridian), in radians; NaN beyond the limb.
+
+    Orthographic projection (observer at infinity; at 1 AU the error is ~0.3% of a radius).
+    With X west, Y north and Z toward the observer (unit sphere), and B0 the heliographic
+    latitude of disk centre: sin(lat) = Y cos B0 + Z sin B0 and
+    lon = atan2(X, Z cos B0 - Y sin B0). Disk-normalised label coordinates have y south:
+    pass ``-y``.
+    """
+    x, y = np.asarray(x, dtype=np.float64), np.asarray(y, dtype=np.float64)
     z2 = 1.0 - x**2 - y**2
     z = np.sqrt(np.clip(z2, 0.0, None))
     b0 = np.radians(b0_deg)
-    lon = np.degrees(np.arctan2(x, z * np.cos(b0) - y * np.sin(b0)))
-    return np.where(z2 >= 0, np.abs(lon), np.nan).astype(np.float32)
+    lat = np.arcsin(np.clip(y * np.cos(b0) + z * np.sin(b0), -1.0, 1.0))
+    lon = np.arctan2(x, z * np.cos(b0) - y * np.sin(b0))
+    behind = z2 < 0
+    return np.where(behind, np.nan, lat), np.where(behind, np.nan, lon)
+
+
+def to_disk(lat, lon, b0_deg: float) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    """Inverse of ``to_heliographic``: (x west, y north, z toward the observer) on the unit
+    sphere; z <= 0 is behind the limb."""
+    b0 = np.radians(b0_deg)
+    x = np.cos(lat) * np.sin(lon)
+    y = np.sin(lat) * np.cos(b0) - np.cos(lat) * np.cos(lon) * np.sin(b0)
+    z = np.sin(lat) * np.sin(b0) + np.cos(lat) * np.cos(lon) * np.cos(b0)
+    return x, y, z
+
+
+def central_meridian_distance(size: int, b0_deg: float) -> np.ndarray:
+    """|Heliographic longitude from the central meridian| (degrees) for every pixel of the
+    canonical grid; NaN off the disk (``to_heliographic``)."""
+    _, lon = to_heliographic(*disk_coordinates(size), b0_deg)
+    return np.abs(np.degrees(lon)).astype(np.float32)

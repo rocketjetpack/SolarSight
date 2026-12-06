@@ -11,8 +11,9 @@ SolarSight has two goals:
 2. **Visualization:** turn the detections into compelling images, such as solar portraits,
    feature maps, views of model uncertainty, and an interactive atlas of observed features.
 
-> **Status: early development.** The annotation ingest pipeline is complete and validated.
-> The model, training, inference and app modules are scaffolded but not yet functional. See
+> **Status:** data ingest, preprocessing, training and evaluation work end to end for coronal
+> holes and active regions (SCSS-Net labels) and filaments (MAGFiLO labels). Where the models
+> stand and what limits them: `notes/TrainingStatus.md`. See
 > [Project status](#project-status).
 
 ---
@@ -42,20 +43,22 @@ SolarSight has two goals:
 | Annotation data contract (Pydantic) | `src/solarsight/models/annotations.py` | Implemented |
 | Bulk conversion script | `scripts/convert_scss_net.py` | Implemented |
 | Annotation and image overlay exploration | `notebooks/explore_scss_net.ipynb` | Implemented |
-| FITS reader | `src/solarsight/data/fits_reader.py` | Minimal helper |
-| U-Net model builder | `src/solarsight/models/unet.py` | Stub (hard-coded parameters) |
-| BCE + Dice loss | `src/solarsight/training/losses.py` | Stub |
-| Inference helper | `src/solarsight/inference/predict.py` | Stub |
+| U-Net model builder (segmentation-models-pytorch) | `src/solarsight/models/unet.py` | Implemented |
+| BCE + Dice (semimetric) loss, masked per feature | `src/solarsight/training/losses.py` | Implemented |
 | AIA image retrieval (Helioviewer) | `src/solarsight/data/scss_net_images.py`, `scripts/fetch_scss_net_images.py` | Implemented |
 | Preprocessing: registration, calibration, labels, QC, splits | `src/solarsight/preprocessing/`, `scripts/preprocess_scss_net.py` | Implemented |
+| Frame QC review app (Streamlit) | `app/frame_review.py` | Implemented |
 | Dataset / dataloader | `src/solarsight/data/dataset.py` | Implemented |
-| Training loop | `src/solarsight/training/` | Not started |
-| Evaluation and analysis | `src/solarsight/analysis/` | Not started |
-| Visualization and atlas | `src/solarsight/visualization/`, `outputs/atlas/` | Not started |
-| Streamlit app | `app/streamlit_app.py` | Placeholder page |
+| Training loop (resumable, TensorBoard) | `src/solarsight/training/`, `scripts/train.py` | Implemented |
+| Evaluation and diagnostics | `src/solarsight/analysis/`, `scripts/compare_runs.py`, `scripts/diagnose_runs.py` | Implemented |
+| Inference on unlabelled dates | `scripts/daily_inference.py` (`analysis.diagnostics.predict`) | Implemented |
+| MAGFiLO filament labels and cache | `src/solarsight/data/magfilo.py`, `src/solarsight/preprocessing/filament_cache.py` | Implemented |
+| Visualization: network diagram, activations, overlays | `src/solarsight/visualization/` | Implemented |
+| Data-art toolkit | `src/solarsight/art/`, `art/` | Implemented |
+| Feature atlas and inference app | `outputs/atlas/` | Not started |
 
-`configs/preprocess.yaml` and `configs/data.yaml` are loaded by `solarsight.config`;
-`configs/model_unet.yaml` and `configs/train.yaml` are not read by any code yet.
+`configs/preprocess.yaml`, `configs/data*.yaml` and `configs/train*.yaml` are loaded by
+`solarsight.config`; `configs/model_unet.yaml` by `models.unet.load_model_config`.
 
 ---
 
@@ -64,8 +67,7 @@ SolarSight has two goals:
 ```text
 solarsight/
 ├── app/
-│   ├── streamlit_app.py        # Interactive front end (placeholder)
-│   └── components/             # Future UI components
+│   └── frame_review.py         # Streamlit review of QC-flagged frames
 ├── configs/
 │   ├── data.yaml               # Image size, target feature, normalization, splits
 │   ├── model_unet.yaml         # U-Net architecture and encoder
@@ -88,12 +90,13 @@ solarsight/
 ├── scripts/
 │   └── convert_scss_net.py     # Bulk SCSS-Net → SolarSight JSON conversion
 ├── src/solarsight/
-│   ├── data/                   # Ingest and I/O (SCSS-Net ingest, FITS reader)
+│   ├── data/                   # Ingest, downloads, frame store, dataset
+│   ├── preprocessing/          # Registration, intensity, labels, QC, splits, caches
 │   ├── models/                 # Data contracts and network definitions
-│   ├── training/               # Losses (training loop to come)
-│   ├── inference/              # Prediction helpers
-│   ├── analysis/               # Evaluation (empty)
-│   └── visualization/          # Plotting and atlas (empty)
+│   ├── training/               # Losses, metrics, training loop
+│   ├── analysis/               # Evaluation, diagnostics, prediction
+│   ├── visualization/          # Network diagram, activations, overlays
+│   └── art/                    # Data-art toolkit (see .claude/skills/data-art)
 ├── tests/
 ├── checkpoints/  experiments/  outputs/  docs/   # Reserved for later stages
 └── pyproject.toml
@@ -314,10 +317,11 @@ The notebook picks a random annotation and requests the matching 1024 × 1024 AI
 Helioviewer, which needs internet access. It then overlays the scaled polygons on the image
 and converts the record into the `SolarAnnotation` format.
 
-### Streamlit app (placeholder)
+### Train and evaluate
 
 ```bash
-uv run streamlit run app/streamlit_app.py
+uv run python scripts/train.py --name unet_7ch_scratch      # configs/data.yaml + train.yaml
+uv run python scripts/compare_runs.py                        # runs/*/metrics.json side by side
 ```
 
 ---
@@ -328,8 +332,9 @@ uv run streamlit run app/streamlit_app.py
 |---|---|
 | `configs/preprocess.yaml` | 1024 px cache, 7 EUV channels, QC thresholds, aiapy table, month-block splits with a 7-day buffer |
 | `configs/data.yaml` | 512 px training input, 15 channels (7 EUV + geometry + 7 availability planes), CH + AR outputs with masked loss, channel dropout, augmentation |
-| `configs/model_unet.yaml` | U-Net, ResNet-34 encoder, 15 input channels, 2 output classes, raw logits (`models.unet.build_model_from_config`) |
-| `configs/train.yaml` | seed 42, 75 epochs, batch 16, LR 1e-3, weight decay 1e-4, mixed precision, early-stopping patience 10 |
+| `configs/model_unet.yaml` | U-Net, ResNet-34 encoder, 15 input channels, 2 output classes, raw logits (checked by `models.unet.load_model_config`) |
+| `configs/train.yaml` | seed 42, batch 16, LR 1e-3 (halved after 12 flat epochs), weight decay 1e-4, bf16 mixed precision, `torch.compile`, channels-last; up to 400 epochs, normally ended by a 30-epoch plateau rule |
+| `configs/data_filament.yaml`, `configs/train_filament*.yaml` | the filament (MAGFiLO) model, selected on boundary-tolerant F1 |
 
 ---
 
@@ -387,13 +392,14 @@ when you make a choice that affects the data or the model.
 - [x] Explore SCSS-Net and validate annotation overlays on AIA imagery
 - [x] Define the `SolarAnnotation` data contract
 - [x] Ingest and validate all SCSS-Net AR and CH annotations (1053 records)
-- [ ] Unit tests for the SCSS-Net ingest pipeline
-- [ ] AIA image download and caching for each annotation
-- [ ] Polygon → mask rasterization with solar-disk masking
-- [ ] Dataset manifests and temporal train/validation/test splits
-- [ ] Config-driven model, dataset and training loop (TensorBoard/MLflow tracking)
-- [ ] Coronal-hole segmentation baseline and evaluation
-- [ ] Active-region segmentation
+- [ ] Unit tests for the SCSS-Net ingest pipeline (`tests/test_scss_net_ingest.py` is empty)
+- [x] AIA image download and caching for each annotation
+- [x] Polygon → mask rasterization with solar-disk masking
+- [x] Dataset manifests and temporal train/validation/test splits
+- [x] Config-driven model, dataset and training loop (TensorBoard tracking)
+- [x] Coronal-hole segmentation baseline and evaluation
+- [x] Active-region segmentation
+- [x] Filament segmentation (MAGFiLO labels)
 - [ ] Visualizations: solar portraits, feature maps, uncertainty maps
 - [ ] Interactive solar atlas and Streamlit inference app
 

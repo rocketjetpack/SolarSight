@@ -16,8 +16,6 @@ from datetime import UTC, datetime, timedelta
 
 from pydantic import BaseModel, Field, model_validator
 
-SPLITS = ("train", "validation", "test", "buffer")
-
 
 class YearBlocks(BaseModel):
     validation: list[int] = Field(min_length=1)  # months 1-12

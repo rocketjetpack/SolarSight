@@ -75,7 +75,8 @@ Decisions and findings:
   kept; one frame flagged `limb_fit_poor`). The JPEGs are rescaled to a near-constant radius
   of 904 ± 1 px.
 - **The JPEGs are solar-north-up.** Checked against AIA 304 Å at the same minute for 16 frames
-  spanning P = −26° to +26° (`scripts/check_magfilo_alignment.py`): best rotation within
+  spanning P = −26° to +26° (`scripts/check_magfilo_alignment.py`, in git history at
+  1f69e99): best rotation within
   ±3.5° of zero, no flips, no trend with P. Polygons therefore need only centre and radius.
 - **Coordinates** are disk-normalised (as in the cache's labels.json). COCO pixel-corner
   convention assumed (−0.5 px before normalising; ~0.0006 R_sun, negligible).
@@ -111,7 +112,8 @@ Decisions and findings:
     radius beyond 0.4 R (193: 1.008-1.010; 304: 1.011-1.013), rotation 0 to +0.5 deg. That is
     filaments landing 2-4.5 px too far inward on the 1024 grid if uncorrected: about the size
     of the annotators' own edge disagreement.
-  - *Whole-disk image registration* (`data/gong_registration.py`; band-passed GONG vs AIA,
+  - *Whole-disk image registration* (`data/gong_registration.py`, in git history at 1f69e99;
+    band-passed GONG vs AIA,
     rotation + scale + shift, jackknife errors, validated by injecting known rotations):
     rotation mostly within +-0.6 deg, but scale ~1.03 (1.02-1.04 per frame), the same against
     AIA 304 and 1600, and larger (~1.05) using only the inner disk. It disagrees with the
@@ -497,3 +499,366 @@ whole disk the same comparisons look more "balanced" for every group (labels 0.3
    coronal holes are clipped far above anything the CH model saw in training: a domain shift
    for its minimum-years predictions, unvalidated. The rise in `inversion_outlier` flags in
    2019-2020 (21-30% of frames, ratio ~1.12) is the same censoring.
+
+## 2026-11-30: One model trained on SCSS-Net and NSSC coronal holes together
+
+- **Code.** `DataConfig.extra_caches` adds caches whose samples join every split of `cache`
+  (`CombinedDataset`); each must normalise inputs exactly as the main cache (checked) and sample
+  ids must be unique across caches. `ExtraCache.rename` maps a cache's label features onto model
+  outputs: unlisted features share the output of the same name; `{coronal_hole:
+  coronal_hole_nssc}` gives NSSC holes an output of their own. A sample trains only the outputs
+  its cache labels (the existing per-feature loss mask). Checkpoint selection, the plateau rules
+  and threshold choice use the mean over (cache, feature) pairs (`evaluate.balanced_metric`,
+  `best_thresholds(groups=...)`), so the 324-day SCSS set counts as much as the 2,216-day NSSC
+  set; with one cache this is the old mean over features exactly. metrics.json gains
+  `by_source` (validation and test per cache) and `validation_balanced`. `cross_evaluate.py`
+  scores each coronal-hole output of a run as `run:output` and counts the training days of every
+  cache a run trained on for leakage.
+- **Configs.** `configs/data_scss_nssc.yaml` (one shared CH output) and
+  `configs/data_scss_nssc_heads.yaml` (an output per label set, shared encoder and decoder).
+  Train 2,735 samples (SCSS 519, of which 324 have CH labels; NSSC 2,216), validation 737, test 632.
+- **Leakage: none.** Every validation and test day of either cache is at least 7 days (the split
+  buffer) from every training day of both caches; the two caches hold out the same month blocks
+  in 2012-2015.
+- **Why an output per label set is the main candidate.** The label sets agree at IoU 0.52 on
+  shared test frames, and each specialist beats the other on its own labels by 0.05-0.08:
+  they are different conventions. 228 days carry CH training labels from both caches, so a
+  shared output is given two different targets for the same Sun, and with ~7x more NSSC days it
+  learns mostly the NSSC convention. Separate outputs keep each convention and share the
+  features; the shared-output run is there to measure what blending costs.
+- **Restarted on nssc_v2** (15:14, after the early-scaling fix below; the first launch on
+  nssc_v1 was stopped at epoch ~22 and deleted). nssc_ch_s4x and scss_ch_ft4x were trained
+  on nssc_v1.
+- **Runs** (4 concurrent, 6 workers, prefetch 1; one run alone: ~5 GB GPU, 36 s per epoch,
+  GPU ~50% busy): scss_nssc_heads_s42/s43, scss_nssc_shared_s42/s43.
+- **Results** (`scripts/cross_evaluate.py`, `outputs/cross_eval/cross_eval_v3_combined.json`;
+  every run scored on scss_net_v2 and the corrected nssc_v2; the NSSC specialists and the
+  fine-tune were trained on nssc_v1). Test IoU, whole disk, own thresholds:
+
+  | Run (output) | SCSS labels (90 img) | NSSC labels (485 img) |
+  |---|---|---|
+  | heads_s42 SCSS output / NSSC output | 0.650 / 0.598 | 0.623 / 0.657 |
+  | heads_s43 SCSS output / NSSC output | 0.661 / 0.597 | 0.613 / 0.663 |
+  | shared_s42, shared_s43 | 0.634, 0.644 | 0.639, 0.645 |
+  | all7_ch, all7_ch_s43 (SCSS) | 0.657, 0.667 | 0.587, 0.595 |
+  | nssc_ch_s42, nssc_ch_s43 (NSSC, v1) | 0.604, 0.601 | 0.652, 0.658 |
+  | scss_ch_ft43_lr3e4 (NSSC -> SCSS fine-tune) | 0.662 | 0.624 |
+
+  Month-bootstrap 95% intervals: each output of the two-output model equals the specialist
+  of its own convention on that convention's labels (SCSS: -0.017 to +0.004, all but one
+  interval include 0; NSSC: -0.002 to +0.011); its SCSS output also gains +0.02 to +0.04 on
+  NSSC labels over the SCSS specialists (intervals exclude 0), as the fine-tune did (heads vs
+  fine-tune -0.011 to -0.001). The shared output costs 0.01-0.03 on both label sets against
+  the specialists (most intervals exclude 0): blending the conventions loses each. No leakage
+  (nearest training day 7-8 days from every test day). Validation picks heads_s42 (balanced
+  0.6653 vs 0.6633); its validation threshold sweep is flat from 0.4 to 0.6 and both outputs
+  chose 0.5. **Conclusion: one model with an output per convention gives both conventions at
+  specialist level, plus the fine-tune's cross-convention gain, in a single network.**
+- **The two outputs agree far more than two separate models** (2024-2025 daily sweep, 730
+  days, `art/agreement/immerse.py --combined`): median daily IoU 0.90 (two separately trained
+  models: 0.79), 95% of the disputed pixels on a rim of an agreed hole (67%), 0.6% of the disk
+  disputed (1.5%), 0.2 single-convention holes a day (1.0). About half of the disagreement
+  between separate models came from their being separate networks; what the conventions
+  themselves dispute is mostly where a hole's edge lies (the NSSC output draws slightly wider:
+  6.0% vs 5.8% of the disk).
+
+## 2026-11-30: The June 2010 - January 2011 Helioviewer files, decoded with their own scaling
+
+- **Cause.** Every AIA JP2 before 2011-01-31 23:59 UT carries `HV_JP2GEN_VERSION 0.8` and
+  `HV_HVS_DETAILS_FILENAME hvs_default_aia.pro` (v1.0; one day, 2010-07-01, `hvs_version2.pro`
+  with `hv_aia_list2jp2_gs2`). Later files carry no setup keyword; `HV_SCALING` describes them.
+  Per the SolarSoft sources (`packages/helioviewer/idl/sdo/aia/`: `hvs_default_aia.pro`,
+  `hv_aia_list2jp2_gs.pro` of 22 April 2010), the early files were made as
+  `img = (img > 0) < dataMax` in **DN, without exposure normalisation**, then
+  `bytscl(alog10(img), /nan)` (sqrt for 171) **with no MIN/MAX**, so each image runs between
+  its own extremes: dataMax = 800 (94), 1900 (131), 3500 (171, sqrt), 5500 (193), 3500 (211,
+  304, 335).
+- **Model of the early bytes.** log10(DN) at byte b = (b + 0.5)/256 x log10(top), top =
+  min(dataMax, DATAMAX); the bottom is 1 DN (integer data; non-positive pixels are -Inf, i.e.
+  byte 0). Fitted per frame from the byte median against DATAMEDN, the bottom comes out at
+  log10 = 0.00 +- 0.01 for 193/211/304/131. Independent check on DATAMEAN (1,365 files): median
+  ratio 0.999 (193), 0.994 (211), 0.999 (171), 0.989 (304), 0.97 (94, 131), 0.95 (335);
+  DATAMEDN 1.00/0.99/1.00/1.01, 1.06 (94), 1.00 (131), 0.81 (335). The low-count channels check
+  loosely, but so do the later files (their 94/335 median ratios are 0.66/0.72).
+- **What it did.** Inputs are relative to each frame's disk median, so the exposure scale
+  cancels but the span doesn't: early log spans are 3.74 decades (193), 3.54 (211, 304), 2.94
+  (131), 2.83 (335), 2.75 (94) against the later 2.10, 2.33, 2.49, 2.85, 2.30, 2.48. Decoding
+  them with the later scaling compressed contrast to 56% (193), 66% (211), 70% (304), 81% (335),
+  90% (94), 97% (131); 171 has the same sqrt shape. A 2010 pixel 40 bytes below the 193 disk
+  median entered the model at z = -1.17 instead of -2.00.
+- **Fix.** `intensity.frame_scaling` reads each file's scaling from its embedded header (None
+  for standard files; `UnknownScaling` for other setups, flagged `unknown_byte_scaling` and
+  excluded: the 7 frames of 2010-07-01). The registration worker records it (frames
+  `scale_kind/low/high`; samples `scale_kind_<w>/low/high`), the inversion check and the model
+  and art lookup tables use it, and caches without those columns read as before.
+  `scripts/rescale_daily_cache.py` rewrites an existing daily cache without re-registering
+  (images hard-linked; tested equal to a rebuild): daily_v1 -> **daily_v2** (1,166 log + 195
+  sqrt frames rescaled, 7 excluded; later frames' lookup tables unchanged, max difference 0);
+  **nssc_v2** rebuilt from it (same splits and ids; 114 train / 25 test / 6 buffer days
+  affected). Configs and cross_evaluate.py now use nssc_v2. Early-frame inversion ratios are now
+  0.98-1.00 (94: 1.10); 171/193/211 early frames are no longer flagged; 94/304/335 still are,
+  because those channels' later-file ratios themselves sit at 0.57/1.12/1.13 (an older,
+  separate looseness of the check, not an exclusion).
+- **Still to do.** magfilo_v1 has 42 January-2011 frames from the early setup (filament models
+  trained on them); daily_v1 `predictions_*` for 2010 came from the old inputs (art pieces that
+  span 2010: Wings, Drift 2010-2026, the Magnetic Cycle). Every NSSC-trained run so far used
+  nssc_v1.
+
+## 2026-12-02: Five seeds per arm for the SCSS/NSSC coronal-hole comparison
+
+The comparisons of 2026-11-30 rested on two seeds per arm, and seed noise (~0.01) was the size
+of the claimed effects. 14 new runs (`logs/seed_sweep.sh`, 4 at a time, 15:29-21:37) give five
+seeds for each arm; settings as before except 6 workers and prefetch 1 for every run:
+`all7_ch` + `all7_ch_s43..s46` (SCSS specialist), `nssc_ch_v2_s42..s46` (NSSC specialist,
+retrained on nssc_v2), `scss_nssc_heads_s42..s46` (both outputs), `scss_nssc_shared_s42..s46`.
+Scored with `scripts/cross_evaluate.py` (`outputs/cross_eval/cross_eval_v4_seeds.json`; the
+script now also writes `.per_image.csv`) and compared with the new `scripts/compare_seeds.py`
+(`.seeds.json`): per-arm mean and SD over seeds, and each difference with two 95% intervals, a
+Welch t over the per-seed means (test images fixed) and a bootstrap over months and seeds.
+
+Test IoU, mean +- SD over 5 seeds (whole disk, own thresholds):
+
+| Arm | SCSS labels (90) | NSSC labels (485) |
+|---|---|---|
+| SCSS specialist | 0.651 +- 0.014 | 0.560 +- 0.032 |
+| NSSC specialist (nssc_v2) | 0.605 +- 0.008 | 0.660 +- 0.003 |
+| heads, SCSS output | 0.654 +- 0.004 | 0.618 +- 0.004 |
+| heads, NSSC output | 0.604 +- 0.008 | 0.659 +- 0.003 |
+| shared | 0.639 +- 0.005 | 0.651 +- 0.008 |
+
+- **Each heads output equals its specialist on its own labels:** SCSS +0.004 [-0.014, +0.021]
+  (seed t; bootstrap [-0.016, +0.026]); NSSC -0.000 [-0.004, +0.004].
+- **The heads model is far more consistent across seeds** than the SCSS specialist: SD 0.004
+  vs 0.014 on SCSS labels, 0.004 vs 0.032 on NSSC labels. The two SCSS seeds used until now
+  (0.657, 0.667) were the best two of five on both label sets, so the two-seed comparisons
+  understated the combined model.
+- **Cross-convention:** the heads SCSS output beats the SCSS specialist on NSSC labels by +0.058
+  [+0.019, +0.097]: +0.033 within 2012-2015 (same years as the SCSS training data), +0.070 in
+  other years. No gain the other way (heads NSSC output vs NSSC specialist on SCSS labels
+  -0.001): NSSC already covers the years.
+- **The shared output costs** 0.016 against the heads model on SCSS labels ([-0.023, -0.008];
+  bootstrap excludes 0 too) and 0.009 on NSSC labels ([-0.019, +0.001]; bootstrap
+  [-0.019, -0.000]). Smaller than the two-seed 0.01-0.03; its NSSC score varies most by seed
+  (0.639-0.658).
+- **SCSS-only models extrapolate unpredictably to solar minimum.** On NSSC labels the SCSS
+  specialist's seed SD is 0.007 within 2012-2015 but 0.044 in other years, and in 2019 (May-June,
+  59 test days) the five seeds score 0.583, 0.599, 0.488, 0.216, 0.263. This is the domain shift
+  of the 8-bit floor (2026-11-23). Every model trained across 2010-2024 is stable there (heads
+  SCSS output 0.658 +- 0.005). So the CH predictions of `unet_7ch_scratch` (SCSS-only, one seed)
+  for minimum years, used by Cycles, Tracks/Wings and Rotation, rest on one seed's arbitrary
+  extrapolation; `predictions_scss_nssc_heads_s42` does not have this problem.
+- NSSC specialist on nssc_v2 (0.660 +- 0.003) vs the old nssc_v1 runs (0.653, 0.658): no change.
+- No sign that code changes since 2026-11-30 shifted results: new and old heads seeds agree;
+  new shared seeds are higher than old ones and new SCSS seeds lower only outside 2012-2015,
+  where seed variance is large. Not conclusive with two old runs per arm.
+- Caveats: resampling 5 seeds understates seed variance by about (n-1)/n; the encoder starts
+  from the same ImageNet weights in every seed, so the spread excludes encoder initialisation.
+
+## 2026-12-03: Two-output model demo notebook; training times
+
+- **`notebooks/two_output_model_demo.ipynb`** (runs in about 50 s on the A6000) demonstrates
+  `scss_nssc_heads_s42`: what the two outputs share (all but 2 x 145 of 24.47 M parameters),
+  the per-output loss masks of a combined training sample, the training history, one test frame
+  from input planes to both masks and both labels, test scores of each output on each label set
+  (equal to cross_evaluate.py frame for frame), where the outputs differ, the five-seed results
+  by year, and the daily sweep.
+- **New: where the outputs differ on the 575 test frames.** The two outputs agree at median
+  IoU 0.85 / 0.81 (NSSC / SCSS test frames); the labels at 0.54. The SCSS-output mask is almost
+  a subset of the NSSC one (2% of marked pixels SCSS-only, 15% NSSC-only). 46% of the
+  NSSC-only pixels lie in the polar caps (|y| > 0.8 R, 10% of the disk), consistent with the
+  NSSC labels carrying polar holes out to the limb (as in the notebook's example frame). On the 2024-25 daily sweep the dispute looked like hole
+  edges instead; near maximum there are few polar holes.
+- **Stored daily predictions reproduce:** rerunning a day in its original batch of 16 matches
+  `predictions_scss_nssc_heads_s42.npy` within the uint8 rounding; run alone, bf16 arithmetic
+  differs by up to 0.009 (8 of 1,005,408 mask pixels).
+- **Training times for all 46 runs** are in `notes/ProjectReport.md` §9.6 (from history.csv and
+  file times): 48.8 h of epochs plus 1.1 h final evaluation, on 20.6 h of workstation time with
+  a run going. The 12-02 combined runs were ~35% slower per epoch than the 11-30 ones at the
+  same concurrency and loader settings (data wait 47-62% vs 22-26%); cause not measured.
+
+### 2026-12-03 (later): temporal context and data loading
+
+- **Would an LSTM help?** Zero-training check (`scripts/check_temporal_context.py`,
+  `outputs/analysis/temporal_context/`): daily predictions of `scss_nssc_heads_s42` for days
+  t-3..t+3, rotated (art/rotation/derotate.py) to each test label's time and averaged. Averaging
+  lowers test IoU in every zone, including the east/west limb where a gain was expected:
+  t±1 -0.013 [-0.018, -0.009] (SCSS) and -0.006 [-0.009, -0.003] (NSSC); still -0.012 / -0.005
+  with thresholds re-chosen on validation; past-only windows -0.17 / -0.10. On consecutive NSSC
+  days the labels agree with themselves (rotated) at median IoU 0.56, the model at 0.66: the
+  labels change more from day to day than the model does. Rigid Carrington rotation fits a
+  little better than Howard (0.68 vs 0.66). Conclusion: no LSTM for now; any gain against daily
+  labels would likely be below the seed spread, and loading cost scales with the window.
+- **Data loading** (`scripts/profile_data_loading.py`): the caches are on local NVMe, never
+  Ceph; the combined training + validation set (25.5 GB) was fully in the page cache; a read
+  costs 1.9 ms cached, 7.2 ms cold. The cost is CPU: 46 ms per sample on one thread (LUT 9,
+  1024->512 resize 16, warp 7.5, rest 12) plus 8 ms to pickle 20 MB to the trainer. GPU
+  ceiling ~170-180 samples/s at 512; loaders 73 (6 workers), 125 (12), ~172 (24), 148 (30) on
+  16 physical cores. Staging to /dev/shm would save nothing. ceph-fuse (root) holds 36 GB RAM.
+  Proposed fix (not done): cache 512 px normalised inputs, build mu and availability planes on
+  the GPU, ship targets/masks as uint8 -> ~20 ms per sample, ~8-10 workers per GPU.
+
+## 2026-12-03: General CH/AR/filament model
+
+The user asked for one model trained on every labelled cache, segmenting coronal holes, active
+regions and filaments.
+
+- **Outputs** (`configs/data_general.yaml`): `coronal_hole` (SCSS-Net), `coronal_hole_nssc`
+  (NSSC; own output, different convention), `active_region` (SCSS-Net), `filament` (MAGFiLO,
+  annotator-vote soft target, 70° region). Caches `scss_net_v2` + `nssc_v2` + `magfilo_v2`:
+  train 519 + 2,216 + 507 = 3,242, validation 133 + 604 + 147 = 884, test 147 + 485 + 177 = 809.
+  Each cache trains only the outputs it labels (checked: 20 random samples per cache put loss
+  pixels only on their own outputs).
+- **Per-output selection score** (`TrainConfig.selection_metric` may now be a mapping
+  `{output: metric}`, unlisted outputs IoU; `selection_keys()`, `selection_name`): used by
+  `balanced_metric`, `mean_metric`, `SegmentationMetrics.best_thresholds`, the validation
+  threshold sweep, history (`val_mean_score`) and `diagnostics.plateau_noise`. best.pt stores
+  the configured `selection_metric`. Tests: `test_each_feature_can_be_selected_on_its_own_metric`,
+  `test_a_run_selected_on_each_features_own_metric`; 43 tests in the touched files pass.
+- **Recipe** (`configs/train_general.yaml`): the filament one for all outputs (lr 5e-4, clip
+  1.0, from scratch, thresholds from 0.05), because lr 1e-3 cost filaments 0.04 tolerant F1 at
+  512 px and ImageNet weights made no difference for CH/AR. CH/AR have never been trained with
+  it, so CH/AR differences from earlier models mix recipe and sharing.
+- **`magfilo_v2`**: `rescale_daily_cache` now also takes filament caches (copies
+  label_votes.json, keeps the filament report with the frame counts redone, refuses if a
+  labelled sample would lose every channel); the script writes `data/splits/<name>.json`.
+  magfilo_v1 -> v2 in 10 s: 42 early frames (36 log10, 6 sqrt) in 6 training samples
+  (2011-01-09..30). Checked against v1: same images (hard links), labels, votes, ids, splits
+  and availability; LUTs differ only for those 6 samples (validation and test max diff 0); 30
+  false `inversion_outlier` flags gone, one 131 Å frame gains it (group median moved); no
+  exclusion changed. `configs/data_filament.yaml` and `filament_cache.yaml` now name v2.
+- **Leakage over the three caches:** every test sample is >=7.0 days from every training
+  sample of all three caches. Two MAGFiLO validation samples (2011-12-26, 12-29) are 5.3 and 2.7
+  days from an SCSS-Net training sample in early January 2012 (buffers are per cache; CH/AR
+  labels only; affects checkpoint choice, not test). Left as is.
+- **Smoke run** (48 samples, 2 epochs, deleted): metrics.json `by_source` counts each output
+  on its own cache only; validation of 884 samples took 8 s with 12 workers.
+- **Five seeds launched 14:07** (`logs/general_sweep.sh`, `logs/general_sweep.status`,
+  `runs/general_s42..46.log`): two at a time with 11 workers and prefetch 1 each (loaders top
+  out at ~22-24 workers in total). The desktop (Xorg/Firefox) was using 35-77% of the GPU at
+  launch.
+- **Huge-page stalls (14:15-14:25).** Epochs 2-3 of general_s42/s43 took 230-390 s (validation
+  260 s against 16 s later): 65-69% kernel CPU, ~370 compaction stalls/s (98% failing), free
+  memory ~0.5 GB per NUMA node. NumPy madvises huge pages for arrays over 4 MB; the data
+  workers held 0.7-0.8 GB of THP each. One thread at the time: 353 ms per sample with madvise
+  (302 ms sys), 62 ms without; no difference once memory recovered (62-77 ms either way).
+  `solarsight.data.dataset` now calls `np._core.multiarray._set_madvise_hugepage(False)` at
+  import (test in test_dataset.py); s42/s43 were already running, s44-46 start with it. A
+  possible cause of the unexplained 12-02 slowdown, not checked. Steady state since epoch 4: 72
+  s per epoch per run (train 56, data wait 4, val 16), two runs = ~116 samples/s, GPU at 100%
+  with the desktop (gnome-shell/Xorg) taking part of it.
+- **general_s42 done 16:32** (111 epochs, best 85; thresholds CH .3, CH-NSSC .5, AR .4, Fil .3).
+  Test: SCSS CH IoU 0.659 (heads 5 seeds 0.654 +- 0.004), NSSC CH 0.662 (heads 0.659), AR 0.673
+  (single-seed AR models 0.678-0.692), filament tolerant F1 0.551 (specialists
+  filament_512_lr5e4_s42..44: 0.618/0.601/0.603), i.e. filaments -0.056, about 5x their seed
+  spread. Likely causes: filament share of the loss is 15% (loss weights = labelled pairs:
+  NSSC CH 66%, Fil 15%, SCSS CH 10%, AR 9%), and the stop rule on the four-output mean fired at
+  111 epochs while specialists peaked at 102-174. The filament curve trailed specialists by
+  0.07 at epoch 27, 0.03 at 54. general_s44 started 16:32.
+- **general_s43 done 16:43** (121 epochs, best 91; thresholds CH .2, CH-NSSC .5, AR .7, Fil
+  .4). Test: SCSS CH 0.648, NSSC CH 0.658, AR 0.674, filament tolerant F1 0.546. Two seeds
+  agree: CH outputs match the two-output model, AR 0.673-0.674 (single-seed AR models
+  0.678-0.692), filaments 0.546-0.551 against 0.601-0.618. general_s45 started 16:43.
+- **general_s44 done 18:59** (127 epochs, best 115). Test: SCSS CH 0.668, NSSC CH 0.663, AR
+  0.674, filament tolerant F1 0.558. general_s46 started 18:59.
+- **general_s45 done 19:38** (152 epochs, best 123). Test: SCSS CH 0.657, NSSC CH 0.658, AR
+  0.679, filament tolerant F1 0.551. Best epoch 123 did not help filaments (0.546-0.558 over
+  four seeds, best epochs 85-123), so the deficit is not just early stopping.
+- **general_s46 done 20:53; sweep done** (14:07-20:53, 6.8 h; 11.8 h of epochs). s46: 126
+  epochs, best 112; mostly alone at 46 s/epoch (~90 samples/s vs ~116 for two runs together).
+  Five seeds, test (ProjectReport §11.7): SCSS CH 0.658 +- 0.007 (two-output 0.654 +- 0.004,
+  specialist 0.651 +- 0.014); NSSC CH 0.660 +- 0.002 (0.659 / 0.660); AR 0.677 +- 0.004
+  (unet_7ch_scratch 0.678, all7_ar 0.690, one seed each); filament tolerant F1 0.550 +- 0.005,
+  IoU 0.287 (512 px specialists 0.607 +- 0.010, IoU 0.329). CH costs nothing; filaments trail by
+  0.057. Next proposed: equal per-output loss weights (or MAGFiLO oversampling), two seeds.
+
+## 2026-12-04: Loss and encoder sweep
+
+- **Question 1 (loss).** The general model's filament deficit (tolerant F1 0.550 vs 0.607) is a
+  loss-share problem: `bce_dice_loss` weighs outputs by labelled (sample, output) pairs, so NSSC
+  CH carries 66% and filaments 15%. Separately, Dice scores a filament drawn one pixel to the
+  side as a complete miss, while the metric it is selected on (tolerant F1, 1 px) forgives it.
+- **Code.** `losses.segmentation_loss` (the old `bce_dice_loss` is its default and a thin
+  wrapper): `weighting` "pixels" (old) or "outputs" (each output's BCE and region term averaged
+  on its own, then the outputs present in the batch averaged); `region` per output: "dice"
+  (DML1), "tolerant_dice" (soft P/R with a (2k+1)^2 max-pool dilation, the metric's
+  neighbourhood), "cldice" ((Dice + clDice)/2, Shit et al. 2021 soft skeleton). TrainConfig:
+  `loss_weighting`, `region_loss`, `loss_tolerance_px` (1), `cldice_iterations` (5),
+  `cldice_weight` (0.5). train.py: `--loss-weighting`, `--region-loss OUTPUT=KIND`. Tests: 12
+  new loss tests (a 1 px offset costs ~0 under tolerant Dice, ~1 under Dice; clDice ignores a
+  1 px width error, penalises a gap) and a trainer run; 415 pass.
+- **Filament widths at 512 px** (60 magfilo_v1 validation frames, distance transform on the
+  skeleton): half-width median 2.0 px, p90 3.0, p99 4.1, max 6 -> typical filament 3-4 px across,
+  0.9% of the labelled disk, median 8 per frame. Hence 5 clDice iterations.
+- **Question 2 (encoder; the user asked whether ResNet-34, 2015, is still right).** Benchmarked
+  at 512 px, batch 16, bf16, channels-last, 15 inputs, eager, A6000 (train step):
+  | Encoder | Encoder params | Step | samples/s | Peak GB | Finest feature |
+  |---|---|---|---|---|---|
+  | resnet34 | 21.3 M | 98 ms | 163 | 5.8 | 1/2 (256 px) |
+  | resnet50 | 23.5 M | 148 ms | 108 | 6.6 | 1/2 |
+  | tu-convnext_tiny (2022) | 27.8 M | 153 ms | 105 | 7.5 | 1/4 (128 px) |
+  | tu-convnextv2_tiny | 27.9 M | 296 ms | 54 | 11.1 | 1/4 |
+  | mit_b2 (SegFormer, 2021) | 24.2 M | 219 ms | 73 | 10.7 | 1/4 |
+  | tu-tf_efficientnetv2_s (2021) | 19.8 M | 152 ms | 105 | 8.6 | 1/2 |
+  | efficientnet-b3 | 10.7 M | 165 ms | 97 | 9.5 | 1/2 |
+  ConvNeXt and MiT patchify by 4 at the stem: no 1/2-scale skip, so a 3-4 px filament is under a
+  pixel wide at their finest feature map. Chosen: ConvNeXt-T (modern CNN, stride-4 stem) and
+  EfficientNetV2-S (modern CNN, keeps the 1/2 skip). Tested on filaments, not CH/AR: CH/AR
+  already showed no response to encoder (ResNet-50), initialisation, resolution or channels
+  (ProjectReport §11.1), and score above SCSS-vs-NSSC label agreement (IoU 0.52); filaments have
+  the headroom (0.607 vs annotators' 0.81) and responded to resolution (1024 px: 0.640).
+  Caveat: one recipe (AdamW 5e-4, wd 1e-4, clip 1.0, no drop-path), tuned on ResNet-34.
+- **Smoke** (4 concurrent, 3 epochs, real data, compiled): all train. Filament 13-18 s/epoch
+  with 3.5-6.7 s data wait; ConvNeXt/EffV2 no slower than ResNet-34 when sharing (data-bound),
+  +50 s / +115 s compile; general (1,024-sample limit) 49 samples/s + 12 s val. RAM low 41 GB.
+- **Sweep launched 13:30** (`logs/loss_sweep.sh`, 4 at a time, workers 7 general / 5 filament):
+  general_eq_s42/43 (`--loss-weighting outputs`); filament_512_tdice_s42..44,
+  filament_512_cldice_s42..44, filament_512_convnext_s42..44, filament_512_effv2s_s42..44, all
+  on `configs/data_filament_v1.yaml` (magfilo_v1) as repeats of filament_512_lr5e4_s42..44 with
+  one change each. Status in logs/loss_sweep.status. At 13:38: GPU 95%, RAM 30 GB available,
+  load 22; filament epochs 21-24 s.
+- **filament_512_cldice_s42 done 14:31** (137 epochs, best 132; threshold 0.7). Test tolerant F1
+  0.585 (P 0.684, R 0.606), IoU 0.315, area ratio 1.00: below the baseline (0.601-0.618, IoU
+  0.323-0.338). clDice rewards centrelines at any width; the metric wants outlines within 1 px.
+- **filament_512_tdice_s42 done 14:58** (218 epochs, best 218; threshold 0.5). Test tolerant F1
+  **0.652** (P 0.740, R 0.680; pooled 0.709), above every baseline seed (0.601-0.618) and the
+  1024 px models on the 512 grid (0.640). But IoU 0.305 (baseline 0.323-0.338), strict recall
+  0.450 (0.502-0.558), area ratio **0.81** (0.88-1.13): it draws filaments ~1/5 thinner than
+  labelled. Under a 1 px tolerance a narrower mask still "covers" a 3-4 px filament, and the loss
+  learned that. Tolerant P and R both rose, so detection/continuity improved too; width got
+  worse. Candidate fix if seeds 43/44 agree: mix (Dice + tolerant Dice)/2.
+- **Sweep done 12-04 18:54** (13:31-18:54, 5.4 h; 20.2 h of runs; all exit 0). Test, 3 seeds
+  (ProjectReport §11.8):
+  | Filament specialist | tolerant F1 | IoU | area ratio |
+  |---|---|---|---|
+  | baseline (Dice, ResNet-34) | 0.607 +- 0.010 | 0.329 | 1.01 |
+  | tolerant Dice | 0.644 +- 0.007 (.652/.638/.643) | 0.304 | 0.85 |
+  | clDice | 0.588 +- 0.002 | 0.316 | 1.04 |
+  | ConvNeXt-Tiny | 0.552 +- 0.004 | 0.288 | 1.02 |
+  | EfficientNetV2-S | 0.606 +- 0.015 | 0.331 | 1.01 |
+  general_eq_s42/43 (equal output weights): filament F1 0.572/0.560 (label-share 0.550 +-
+  0.005), IoU 0.298 (0.287); NSSC CH 0.651/0.656 (0.660 +- 0.002, -0.007, both below all five);
+  SCSS CH 0.668/0.668 (0.658 +- 0.007); AR 0.681/0.670 (0.677). Filament gap to the specialist
+  0.057 -> 0.041: loss share explains ~30%. Run times 3:18/3:56 (106-108 s/epoch with 4 runs).
+  Conclusions: tolerant Dice wins on tolerant F1 but draws filaments 15% thin (IoU -0.025);
+  clDice out; ResNet-34 stays (EffV2-S equal and ~35% slower per sample; ConvNeXt -0.055, fits
+  its stride-4 stem, recipe confound). Next proposed: general_eq + tolerant Dice for filaments
+  (2 seeds), and/or (Dice + tolerant Dice)/2 on the specialist (3 seeds).
+
+## 2026-12-06: Did filaments fix false CH detections on filament channels?
+
+- User: filaments were added because the CH model called long, narrow dark features
+  (filament channels) CH; the hope was fewer false CH detections.
+- `scripts/check_ch_filament_confusion.py` (test, disk within 70 deg, components >= 20 px,
+  fixed marker = tolerant-Dice filament ensemble; general runs also vetoed by their own filament
+  output). SCSS test 90 CH frames, NSSC test 485.
+  - False CH on filaments (disputed AND touching a filament), share of predicted CH area, SCSS
+    frames: SCSS specialist all7_ch* 1.4% (3.68/1.59/0.52/0.52/0.66%; 13.8 per 100 frames; 18%
+    of disputed area) -> two-output heads 0.25% (0.19/0/0.85/0.21/0.01%) -> general 0.36%
+    (0.02/0.41/0.07/0.87/0.44%) -> general_eq 0% (2 seeds). NSSC frames: 0.03-0.08% for all,
+    NSSC specialist included.
+  - So joint SCSS+NSSC training removed ~80% of it; filaments added nothing measurable. By
+    construction the CH loss never sees filament labels (masks are disjoint across caches).
+  - Veto (drop CH components touching a filament) lowers IoU for every arm (-0.016 specialist,
+    -0.0003..-0.008 joint): true CHs border filament channels more often (0.2-3.7% of predicted
+    area) than false ones do. Own filament output: same.
+- ProjectReport §12.2 follow-up.

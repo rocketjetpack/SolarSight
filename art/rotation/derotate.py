@@ -94,9 +94,73 @@ def warp(out: Disk, t_out: pd.Timestamp, src: Disk, t_src: pd.Timestamp,
     return Warp(rows=src.cy - ys * src.radius, cols=src.cx + xs * src.radius, z=zs, lon=lon)
 
 
-def sample(image: np.ndarray, w: Warp, fill: float = np.nan, order: int = 1) -> np.ndarray:
+def sample(image: np.ndarray, w: Warp, fill: float = np.nan) -> np.ndarray:
+    """Bilinear sample of ``image`` (scipy, float64 coordinates) where the warp saw the point;
+    ``fill`` elsewhere. Used for the gap fills (images)."""
     from scipy.ndimage import map_coordinates
 
     v = map_coordinates(image, [np.nan_to_num(w.rows, nan=-10), np.nan_to_num(w.cols, nan=-10)],
-                        order=order, mode="constant", cval=fill)
+                        order=1, mode="constant", cval=fill)
     return np.where(np.isfinite(w.z) & (w.z > 0), v, fill)
+
+
+# --- the fast path for carrying many sources onto one grid (the outlines) ----------------------
+# The output grid's heliographic coordinates depend only on the grid and the output time, so
+# they are computed once (``view``) and shared by every source carried onto it (``carry``):
+# per source only the longitude shift and the projection remain. float32 throughout (errors
+# ~1e-4 px on a 2048 px field), sampled with cv2.remap.
+
+
+@dataclass
+class View:
+    """An output grid at time ``t``: radius (R_sun, float64, as ``np.hypot`` of the grid) and,
+    float32, sin/cos latitude, Stonyhurst longitude (rad) and the synodic rate (rad/day);
+    NaN off the disk."""
+    t: pd.Timestamp
+    r: np.ndarray
+    slat: np.ndarray
+    clat: np.ndarray
+    lon: np.ndarray
+    rate: np.ndarray
+
+    @property
+    def lon_deg(self) -> np.ndarray:
+        return np.rad2deg(self.lon)
+
+
+def view(grid: tuple[np.ndarray, np.ndarray], t: pd.Timestamp) -> View:
+    x, y = (np.asarray(g, np.float64) for g in grid)
+    r2 = x * x + y * y
+    z = np.sqrt(np.where(r2 < 1, 1 - r2, np.nan)).astype(np.float32)
+    x, y = x.astype(np.float32), y.astype(np.float32)
+    b = np.deg2rad(b0_deg(t))
+    cb, sb = np.float32(np.cos(b)), np.float32(np.sin(b))
+    slat = np.clip(y * cb + z * sb, -1, 1)
+    lat, rate = _rate_table()
+    rate = np.deg2rad(np.interp(np.rad2deg(np.arcsin(slat)), lat, rate)).astype(np.float32)
+    return View(t, np.hypot(*grid), slat, np.sqrt(1 - slat * slat),
+                np.arctan2(x, z * cb - y * sb), rate)
+
+
+def carry(v: View, src: Disk, t_src: pd.Timestamp) -> Warp:
+    """``warp`` from a shared ``view``: source pixel coordinates (float32) for every output
+    pixel; ``lon`` is the output-time longitude in degrees."""
+    days = np.float32((v.t - t_src).total_seconds() / 86400)
+    b = np.deg2rad(b0_deg(t_src))
+    cb, sb = np.float32(np.cos(b)), np.float32(np.sin(b))
+    lon = v.lon - v.rate * days
+    clo = v.clat * np.cos(lon)
+    xs = v.clat * np.sin(lon)
+    ys = v.slat * cb - clo * sb
+    zs = v.slat * sb + clo * cb
+    return Warp(rows=np.float32(src.cy) - ys * np.float32(src.radius),
+                cols=np.float32(src.cx) + xs * np.float32(src.radius), z=zs, lon=v.lon_deg)
+
+
+def remap(image: np.ndarray, w: Warp, fill: float) -> np.ndarray:
+    """``sample`` for a float32 image with float32 coordinates (cv2.remap, bilinear)."""
+    import cv2
+
+    v = cv2.remap(image, np.nan_to_num(w.cols, nan=-10), np.nan_to_num(w.rows, nan=-10),
+                  cv2.INTER_LINEAR, borderMode=cv2.BORDER_CONSTANT, borderValue=float(fill))
+    return np.where(np.isfinite(w.z) & (w.z > 0), v, np.float32(fill))

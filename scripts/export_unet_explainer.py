@@ -26,7 +26,7 @@ import torch
 from solarsight.analysis.diagnostics import load_run
 from solarsight.analysis.evaluate import keep_only
 from solarsight.data.dataset import build_dataset
-from solarsight.preprocessing.geometry import radius_grid
+from solarsight.preprocessing.geometry import mu_grid, radius_grid
 from solarsight.visualization.activations import (
     ENCODER_STAGE_NAMES,
     capture,
@@ -171,7 +171,7 @@ order = np.argsort(-filter_norms[:, :n_euv + 1].sum(axis=1))
     "norm_by_input": np.round(filter_norms.sum(axis=0), 4).tolist(),  # (15,)
     "input_names_all": input_names,
 }))
-save(img_root / "mu.png", to_byte(np.sqrt(np.clip(1 - radius_grid(size) ** 2, 0, None)), 0, 1))
+save(img_root / "mu.png", to_byte(mu_grid(size), 0, 1))
 
 params = parameter_counts(model)
 rf = {r["stage"]: r for r in receptive_fields(model.encoder)}

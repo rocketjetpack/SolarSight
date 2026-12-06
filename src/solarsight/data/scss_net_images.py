@@ -13,21 +13,28 @@ recorded as thousands of failed tasks.
 """
 
 import os
-import warnings
 from collections import Counter
-from collections.abc import Iterator, Sequence
-from contextlib import contextmanager
+from collections.abc import Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 from tqdm import tqdm
 
-from solarsight.data.frame_store import FrameConflictError, FrameStore
-from solarsight.data.helioviewer import HelioviewerClient, HelioviewerFetchError
+from solarsight.data.fetching import (
+    MAX_CONSECUTIVE_FAILURES,
+    RunAborted,
+    drop_incomplete_final_line,
+    fetch_frame,
+    is_complete,
+    load_latest,
+    run_lock,
+)
+from solarsight.data.frame_store import FrameStore
+from solarsight.data.helioviewer import HelioviewerClient
 from solarsight.models.annotations import SolarAnnotation
 from solarsight.models.frames import AnnotationFrameRecord
-from solarsight.models.helioviewer import AIA_SOURCE_IDS, HelioviewerImage, HelioviewerRequest
+from solarsight.models.helioviewer import AIA_SOURCE_IDS, HelioviewerRequest
 
 AIA_EUV_WAVELENGTHS = (94, 131, 171, 193, 211, 304, 335)
 
@@ -38,13 +45,12 @@ EXACT_MATCH_TOLERANCE = timedelta(milliseconds=5)
 # SCSS-Net RADIUS vs header R_SUN was 0.998-1.0008 on sampled frames.
 RADIUS_RATIO_RANGE = (0.99, 1.01)
 
-MAX_CONSECUTIVE_FAILURES = 10
+# Failure messages recorded in this manifest (worded as they always have been here).
+OFFSET_MESSAGE = ("Nearest frame was observed at {observed}, {offset} from the requested date "
+                  "(tolerance {tolerance})")
+CONFLICT_MESSAGE = "The stored frame's header differs from the header Helioviewer now serves"
 
 TaskKey = tuple[str, int]
-
-
-class RunAborted(Exception):
-    """The run stopped because of repeated network or server failures."""
 
 
 @dataclass
@@ -61,68 +67,8 @@ def load_manifest(path: str | Path) -> dict[TaskKey, AnnotationFrameRecord]:
     A malformed final line (an interrupted write) is skipped with a warning; any
     other malformed line raises ValueError.
     """
-    path = Path(path)
-    if not path.exists():
-        return {}
-
-    lines = path.read_text(encoding="utf-8").splitlines()
-    latest: dict[TaskKey, AnnotationFrameRecord] = {}
-
-    for number, line in enumerate(lines, start=1):
-        if not line.strip():
-            continue
-        try:
-            record = AnnotationFrameRecord.model_validate_json(line)
-        except ValueError as exc:
-            if number == len(lines):
-                warnings.warn(
-                    f"{path}:{number}: ignoring incomplete final line (interrupted write?)",
-                    stacklevel=2,
-                )
-                continue
-            raise ValueError(f"{path}:{number}: invalid manifest record: {exc}") from exc
-        latest[(record.annotation_file, record.wavelength)] = record
-
-    return latest
-
-
-def _drop_incomplete_final_line(path: Path) -> None:
-    """Truncate a partial final line so the next append starts on a new line."""
-    if not path.exists():
-        return
-    data = path.read_bytes()
-    if data and not data.endswith(b"\n"):
-        with open(path, "r+b") as file:
-            file.truncate(data.rfind(b"\n") + 1)
-
-
-@contextmanager
-def _run_lock(lock_path: Path) -> Iterator[None]:
-    try:
-        fd = os.open(lock_path, os.O_CREAT | os.O_EXCL | os.O_WRONLY)
-    except FileExistsError:
-        raise RuntimeError(
-            f"{lock_path} exists, so another fetch may be running. If none is "
-            "(for example after a crash), delete the file and run again."
-        ) from None
-    try:
-        with os.fdopen(fd, "w") as file:
-            file.write(f"{os.getpid()}\n")
-        yield
-    finally:
-        lock_path.unlink(missing_ok=True)
-
-
-def _is_complete(
-    previous: AnnotationFrameRecord | None, store: FrameStore, retry_failed: bool
-) -> bool:
-    if previous is None:
-        return False
-    if previous.status == "stored":
-        frame = store.load(previous.frame)
-        return frame is not None and frame.sha256 == previous.sha256
-    # A missing frame near the requested time is not transient.
-    return previous.error_type == "time_offset" and not retry_failed
+    return load_latest(path, AnnotationFrameRecord,
+                       lambda r: (r.annotation_file, r.wavelength), stacklevel=3)
 
 
 def _fetch_one(
@@ -133,88 +79,35 @@ def _fetch_one(
     store: FrameStore,
     stats: RunStats,
 ) -> AnnotationFrameRecord:
+    """Fetch (or reuse) one frame through fetching.fetch_frame and record it against the
+    annotation; on the annotated wavelength a stored record also says whether it is the exact
+    annotated frame and the annotation's RADIUS over the header's R_SUN."""
     source_id = AIA_SOURCE_IDS[wavelength]
-    common = dict(
+    result = fetch_frame(request, source_id, client, store,
+                         offset_message=OFFSET_MESSAGE, conflict_message=CONFLICT_MESSAGE)
+    if result.outcome == "downloaded":
+        stats.downloaded += 1
+    elif result.outcome == "reused":
+        stats.reused += 1
+
+    extra = {}
+    annotated = wavelength == annotation.observation.wavelength_angstrom
+    if result.outcome != "failed" and annotated:
+        extra = dict(
+            exact_match=abs(request.time_offset(result.header)) < EXACT_MATCH_TOLERANCE,
+            radius_ratio=(annotation.image_geometry.solar_radius_pixels
+                          / result.header.r_sun_pixels),
+        )
+    return AnnotationFrameRecord(
         annotation_file=annotation.source.original_file,
         feature_type=annotation.feature_type,
         annotated_wavelength=annotation.observation.wavelength_angstrom,
         wavelength=wavelength,
         source_id=source_id,
         requested_date=request.date,
-    )
-    header = None
-    stage = "getClosestImage"
-
-    def failed(error_type, message, status_code=None) -> AnnotationFrameRecord:
-        return AnnotationFrameRecord(
-            **common,
-            status="failed",
-            date_obs=header.date_obs if header else None,
-            time_offset_seconds=request.time_offset(header).total_seconds() if header else None,
-            error_endpoint=stage,
-            error_type=error_type,
-            error_message=message,
-            status_code=status_code,
-            recorded_at=datetime.now(UTC),
-        )
-
-    try:
-        closest = client.closest_image(request, source_id)
-        stage = "getJP2Header"
-        header = client.jp2_header(closest.id)
-
-        if not request.within_time_tolerance(header):
-            return failed(
-                "time_offset",
-                f"Nearest frame was observed at {header.date_obs.isoformat()}, "
-                f"{request.time_offset(header)} from the requested date "
-                f"(tolerance {request.max_time_offset})",
-            )
-
-        stage = "store"
-        frame = store.get(header)
-        if frame is not None:
-            if frame.header != header:
-                return failed(
-                    "conflict",
-                    "The stored frame's header differs from the header Helioviewer now serves",
-                )
-            stats.reused += 1
-        else:
-            stage = "getJP2Image"
-            jp2 = client.jp2_image(request, source_id)
-            image = HelioviewerImage(
-                source_id=source_id, image_id=closest.id, header=header, jp2=jp2
-            )
-            stage = "store"
-            frame = store.save(image, retrieved_with=request.params_for(source_id))
-            stats.downloaded += 1
-
-    except HelioviewerFetchError as exc:
-        stage = exc.endpoint
-        return failed(exc.error_type, exc.message, exc.status_code)
-    except FrameConflictError as exc:
-        return failed("conflict", str(exc))
-    except ValueError as exc:
-        # Failed validation or a JP2 that does not decode.
-        return failed("invalid_response", str(exc))
-
-    offset = request.time_offset(header)
-    annotated = wavelength == annotation.observation.wavelength_angstrom
-    return AnnotationFrameRecord(
-        **common,
-        status="stored",
-        frame=store.relative(store.path_for(header)),
-        sha256=frame.sha256,
-        date_obs=header.date_obs,
-        time_offset_seconds=offset.total_seconds(),
-        exact_match=abs(offset) < EXACT_MATCH_TOLERANCE if annotated else None,
-        radius_ratio=(
-            annotation.image_geometry.solar_radius_pixels / header.r_sun_pixels
-            if annotated
-            else None
-        ),
         recorded_at=datetime.now(UTC),
+        **result.record_fields(),
+        **extra,
     )
 
 
@@ -242,8 +135,8 @@ def fetch_annotation_images(
     manifest_path.parent.mkdir(parents=True, exist_ok=True)
     stats = RunStats()
 
-    with _run_lock(manifest_path.with_suffix(".lock")):
-        _drop_incomplete_final_line(manifest_path)
+    with run_lock(manifest_path.with_suffix(".lock")):
+        drop_incomplete_final_line(manifest_path)
         latest = load_manifest(manifest_path)
         consecutive_failures = 0
 
@@ -256,7 +149,7 @@ def fetch_annotation_images(
 
                 for wavelength in wavelengths:
                     key = (annotation.source.original_file, wavelength)
-                    if _is_complete(latest.get(key), store, retry_failed):
+                    if is_complete(latest.get(key), store, retry_failed):
                         stats.skipped += 1
                         continue
 

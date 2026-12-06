@@ -52,7 +52,7 @@ from torch.utils.data import DataLoader
 
 from solarsight.config import DataConfig, TrainConfig
 from solarsight.data.dataset import ScssNetDataset
-from solarsight.models.unet import build_model
+from solarsight.models.unet import build_model, input_memory_format
 from solarsight.preprocessing.geometry import canonical_radius, mu_grid, radius_grid
 
 REFERENCE_SIZE = 512
@@ -115,6 +115,8 @@ def load_run(run_dir: str | Path, device: str = "cpu", checkpoint: str = "best.p
     )
     model.load_state_dict(state["model"])
     model.to(device).eval()
+    if train_config.channels_last:  # evaluate in the layout the run was trained and scored in
+        model.to(memory_format=torch.channels_last)
     metrics_path = run_dir / "metrics.json"
     metrics = None
     thresholds = {f: 0.5 for f in data_config.features}
@@ -175,13 +177,14 @@ def predict(
     """
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=False, num_workers=num_workers)
     model.eval()
+    memory_format = input_memory_format(model)
     position = 0
     for batch in loader:
         with torch.autocast(
             device_type="cuda", dtype=torch.bfloat16,
             enabled=device.startswith("cuda") and mixed_precision,
         ):
-            logits = model(batch["image"].to(device))
+            logits = model(batch["image"].to(device, memory_format=memory_format))
         probabilities = torch.sigmoid(logits.float()).cpu().numpy()
         for n, sample_id in enumerate(batch["sample_id"]):
             yield {
@@ -507,8 +510,10 @@ def plateau_noise(history_csv: str | Path, features: list[str], window: int = 30
       validation score is biased upwards by about this much.
     """
     history = pd.read_csv(history_csv)
-    # the selection score: val_mean_iou, or val_mean_relaxed_f1 for runs selected on it
-    score = next(c for c in ("val_mean_iou", "val_mean_relaxed_f1") if c in history)
+    # the selection score: val_mean_iou, val_mean_relaxed_f1 for runs selected on it, or
+    # val_mean_score for runs selected on each feature's own metric
+    score = next(c for c in ("val_mean_iou", "val_mean_relaxed_f1", "val_mean_score")
+                 if c in history)
     out: dict = {"epochs": int(len(history)), "selection_score": score}
     tail = history.tail(window)
     best = int(history[score].idxmax())

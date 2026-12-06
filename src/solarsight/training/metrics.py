@@ -122,25 +122,71 @@ class SegmentationMetrics:
             )
         return result
 
-    def best_thresholds(self, region: str = "disk", key: str = "iou") -> dict[str, float]:
-        """Per feature, the threshold with the highest ``key`` (default mean per-image IoU)."""
+    def best_thresholds(
+        self, region: str = "disk", key: str | dict[str, str] = "iou",
+        groups: dict | None = None,
+    ) -> dict[str, float]:
+        """Per feature, the threshold with the highest ``key`` (default mean per-image IoU;
+        a dict gives each feature its own metric).
+
+        With several ``groups`` ({name: sample ids}, e.g. one per cache of a combined
+        dataset), the score is the mean over the groups that label the feature, so each group
+        counts equally whatever its size."""
+        parts = [self]
+        if groups is not None and len(groups) > 1:
+            parts = [self.subset(ids) for ids in groups.values()]
         best = {}
         for feature in self.features:
-            scores = [
-                self.summary(t, region=region)[feature][key] for t in self.thresholds
-            ]
-            scores = [s if np.isfinite(s) else -1.0 for s in scores]
+            metric = key if isinstance(key, str) else key[feature]
+            scores = []
+            for t in self.thresholds:
+                values = [p.summary(t, region=region)[feature][metric] for p in parts]
+                values = [v for v in values if np.isfinite(v)]
+                scores.append(float(np.mean(values)) if values else -1.0)
             best[feature] = float(self.thresholds[int(np.argmax(scores))])
         return best
 
     def years(self) -> list[int]:
         return sorted({r["year"] for r in self.rows if r["year"] is not None})
 
+    def subset(self, sample_ids) -> "SegmentationMetrics":
+        """The same metrics restricted to ``sample_ids`` (rows shared, not copied)."""
+        keep = set(sample_ids)
+        return SegmentationMetrics(self.features, self.thresholds, self.relaxed_tolerance_px,
+                                   [r for r in self.rows if r["sample_id"] in keep])
+
     def _threshold_index(self, threshold: float) -> int:
         matches = [i for i, t in enumerate(self.thresholds) if abs(t - threshold) < 1e-9]
         if not matches:
             raise ValueError(f"threshold {threshold} was not evaluated ({self.thresholds})")
         return matches[0]
+
+
+def tolerant_counts(pred: np.ndarray, label: np.ndarray, tolerance: int,
+                    region: np.ndarray | None = None) -> np.ndarray:
+    """Boundary-tolerant counts for two boolean masks (numpy, one image): predicted pixels
+    within ``tolerance`` px (square neighbourhood) of a labelled one, predicted pixels,
+    labelled pixels near a predicted one, labelled pixels; float64.
+
+    Both masks are first restricted to ``region``, so only pixels inside it can be "near".
+    (``SegmentationMetrics`` dilates the unrestricted masks instead: a prediction next to a
+    label just outside the loss mask counts there.)"""
+    import cv2
+
+    p, t = (pred, label) if region is None else (pred & region, label & region)
+    kernel = np.ones((2 * tolerance + 1, 2 * tolerance + 1), np.uint8)
+    near_t = cv2.dilate(t.astype(np.uint8), kernel).astype(bool)
+    near_p = cv2.dilate(p.astype(np.uint8), kernel).astype(bool)
+    return np.array([(p & near_t).sum(), p.sum(), (t & near_p).sum(), t.sum()], np.float64)
+
+
+def tolerant_f1(counts: np.ndarray) -> dict[str, float]:
+    """Precision, recall (NaN when that side is empty) and F1 (0 unless both are positive)
+    from ``tolerant_counts`` (or their sum over images, for pooled scores)."""
+    precision = counts[0] / counts[1] if counts[1] else np.nan
+    recall = counts[2] / counts[3] if counts[3] else np.nan
+    f1 = 2 * precision * recall / (precision + recall) if precision + recall > 0 else 0.0
+    return {"precision": float(precision), "recall": float(recall), "f1": float(f1)}
 
 
 def _dilate(mask: torch.Tensor, radius: int) -> torch.Tensor:

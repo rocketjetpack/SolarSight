@@ -19,14 +19,12 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import cv2
-import imageio_ffmpeg
 import numpy as np
 import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
@@ -60,8 +58,6 @@ K0 = int(np.ceil((DAY - EPOCH) / DT))
 K_END = K0 + TRIP + SINGLE + 1
 END_DAY = (EPOCH + K_END * DT).normalize() + pd.Timedelta(days=1)
 
-sys.argv = ["film.py", "--start", str(DAY.date()), "--end", str(END_DAY.date()), "--name",
-            args.name, "--tape-start", "2024-01-01", *([] if args.band else ["--no-band"])]
 sys.path.insert(0, "art/rotation")
 import explain  # noqa: E402
 import film  # noqa: E402
@@ -70,8 +66,8 @@ import outlines as ol  # noqa: E402
 from derotate import Disk  # noqa: E402
 from hires import Hires  # noqa: E402
 
-from solarsight.art import color, review  # noqa: E402
-from solarsight.art.extremes import degradation_factors  # noqa: E402
+from solarsight.art import animate, color, review  # noqa: E402
+from solarsight.art.export import quantize  # noqa: E402
 from solarsight.art.studio import Studio  # noqa: E402
 from solarsight.preprocessing.geometry import (  # noqa: E402
     canonical_center,
@@ -196,43 +192,39 @@ def tile(gray01: np.ndarray, size: int, ramp: np.ndarray | None = None,
     return img
 
 
-def glow(prob: np.ndarray, feature: str) -> np.ndarray:
-    return (ol.smoothstep(0.15, 0.9, prob)[..., None] *
-            look.rgb(look.PALETTES[look.PALETTE][feature])).astype(np.float32)
-
-
-def contour(prob: np.ndarray, thr: float, width: float) -> np.ndarray:
-    gy, gx = np.gradient(prob)
-    d = (prob - thr) / np.maximum(np.hypot(gx, gy), 1e-4)
-    return ol.stroke(d, width).astype(np.float32)
-
-
 def to_float(raw: bytes) -> np.ndarray:
     return np.frombuffer(raw, np.uint8).reshape(H, W, 3).astype(np.float32) / 255
 
 
 def to_bytes(img: np.ndarray, seed: int) -> bytes:
-    rng = np.random.default_rng(seed)
-    q = np.floor(np.clip(img, 0, 1) * 255 + rng.random(img.shape, dtype=np.float32))
-    return np.clip(q, 0, 255).astype(np.uint8).tobytes()
+    return quantize(img, 8, seed=seed, noise="rpdf").tobytes()  # dither, moving like grain
 
 
 def line(canvas, a, b, alpha, width=3):
+    """An anti-aliased line, blended only inside its bounding box (the canvas is 4K)."""
     if alpha > 0:
-        layer = np.zeros(canvas.shape[:2], np.float32)
-        cv2.line(layer, tuple(int(v) for v in a), tuple(int(v) for v in b), 1.0, width,
-                 cv2.LINE_AA)
+        (ax, ay), (bx, by) = (tuple(int(v) for v in a), tuple(int(v) for v in b))
+        pad = width + 2
+        x0, y0 = max(min(ax, bx) - pad, 0), max(min(ay, by) - pad, 0)
+        x1, y1 = min(max(ax, bx) + pad + 1, canvas.shape[1]), min(max(ay, by) + pad + 1,
+                                                                    canvas.shape[0])
+        if x0 >= x1 or y0 >= y1:
+            return
+        layer = np.zeros((y1 - y0, x1 - x0), np.float32)
+        cv2.line(layer, (ax - x0, ay - y0), (bx - x0, by - y0), 1.0, width, cv2.LINE_AA)
         m = layer[..., None] * alpha
-        canvas[:] = canvas * (1 - m) + np.asarray(LINE, np.float32) * m
+        box = canvas[y0:y1, x0:x1]
+        box[:] = box * (1 - m) + np.asarray(LINE, np.float32) * m
 
 
 def out_tile(p: np.ndarray, on: np.ndarray, feature: str, thr: float, width: float):
     """An output tile: (glow over a faint disk, framed; its contour at thr; outline colour)."""
     size = OUT_POS[feature][2]
-    g = cv2.resize(glow(p, feature) + DISK_GREY * on[..., None] * (p < 0.15)[..., None],
-                   (size, size), interpolation=cv2.INTER_AREA)
+    disk = DISK_GREY * on[..., None] * (p < look.GLOW[0])[..., None]
+    g = cv2.resize(look.glow(p, feature) + disk, (size, size), interpolation=cv2.INTER_AREA)
     g[:2], g[-2:], g[:, :2], g[:, -2:] = LINE, LINE, LINE, LINE
-    c = cv2.resize(contour(p, thr, width), (size, size), interpolation=cv2.INTER_AREA)[..., None]
+    c = cv2.resize(look.contour(p, thr, width), (size, size),
+                   interpolation=cv2.INTER_AREA)[..., None]
     return g, c, look.rgb(look.PALETTES[look.PALETTE][feature])
 
 
@@ -297,20 +289,8 @@ def gong_example() -> dict:
 
 # -- precomputation (parent) ---------------------------------------------------------------
 def prepare() -> None:
-    film.load_stacks()
-    days = pd.date_range(film.TAPE_START.normalize() - pd.Timedelta(days=2),
-                         film.END.normalize() + pd.Timedelta(days=2))
-    for wl in film.WLS:
-        film.DEG[wl] = dict(zip(days, degradation_factors(wl, [d.to_pydatetime()
-                                                                for d in days])))
-    film.TONES.update({int(wl): tuple(v) for wl, v in
-                       json.loads(args.tones_from.read_text())["params"]["tones"].items()})
-    film.CAPTIONS = look.captions([look.VERSIONS[p] for p in film.PANELS])
-    film.PREDICTIONS.extend(ol.load(film.TAPE_START, film.END,
-                                    field_cache="data/processed/rotation/fields",
-                                    workers=args.workers))
-    if args.band:
-        film.build_tape()
+    film.setup(str(DAY.date()), str(END_DAY.date()), tape_start="2024-01-01", band=args.band,
+               tones_from=args.tones_from, workers=args.workers)
     t_single = (EPOCH + (K0 + TRIP) * DT, EPOCH + K_END * DT)
     P["hires"] = {look.VERSIONS[v][0]: Hires(args.store, look.VERSIONS[v][0], EPOCH, DT,
                                              *t_single) for v in SINGLE_ORDER}
@@ -330,7 +310,7 @@ def prepare() -> None:
     on = radius_grid(E["probs"].shape[-1]) <= 1.0  # raw output beyond the limb is meaningless
     for j, f in enumerate(str(x) for x in E["features"]):
         P["out_raw"][f] = out_tile(E["probs"][j] * on, on, f, float(E["thresholds"][j]), 1.4)
-    stores = ol._stores("data/processed/daily_v1")
+    stores = ol.load_stores("data/processed/daily_v1")
     # the filament ensemble's map of the same day (stored daily prediction, 1024 px; masked
     # beyond the limb and faded past 60-70 deg from the central meridian, as in the film)
     daily = pd.read_parquet("data/processed/daily_v1/samples.parquet").set_index("sample_id")
@@ -357,10 +337,9 @@ def prepare() -> None:
         r = np.hypot(*big.coords())
         on_big = (r <= 1.0)[..., None]
         mask = (1 - ol.smoothstep(1.0, 1.006, r)).astype(np.float32)  # only the disk is drawn
-        P["panel"][f] = (glow(prob, f) + DISK_GREY * on_big * (prob < 0.15)[..., None],
+        P["panel"][f] = (look.glow(prob, f) + DISK_GREY * on_big * (prob < look.GLOW[0])[..., None],
                          lines_only, mask)
     P["first"] = to_float(film.render(K0))
-    P["single_text"] = {}
 
 
 # -- sections ------------------------------------------------------------------------------
@@ -591,10 +570,11 @@ def single_frame(j: int) -> np.ndarray:
         rgba = np.dstack([img, alpha])
         put(canvas, cv2.resize(rgba, (size, size), interpolation=cv2.INTER_AREA), x, y,
             ss(0, 6, j))
+        stamped = look.stamp(canvas, t, look.DATE_SIZE, look.TIMELINE_DATE_TOP)  # as triptych
+        canvas = canvas * (1 - zoom) + stamped * zoom
     else:
         canvas[S_TOP:S_TOP + SIZE, S_LEFT:S_LEFT + SIZE] = img * (alpha * dip)[..., None]
-    stamped = look.stamp(canvas.copy(), t, look.DATE_SIZE, look.TIMELINE_DATE_TOP)  # as triptych
-    canvas = canvas * (1 - zoom) + stamped * zoom
+        look.stamp(canvas, t, look.DATE_SIZE, look.TIMELINE_DATE_TOP, inplace=True)
     cap = ss(15, 35, j) * dip
     for patch, x, y, anchor in single_text(version):
         put(canvas, patch, x, y, cap, anchor)
@@ -683,23 +663,13 @@ if __name__ == "__main__":
             review.contact_sheet(sheet, list(BEATS), columns=4).save(run.path("beats.png"))
         else:
             out = run.path(f"{args.name}.mp4")
-            cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f",
-                   "rawvideo", "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i",
-                   "-", "-c:v", "libx264", "-preset", "slow", "-crf", str(args.crf),
-                   "-pix_fmt", "yuv420p", "-movflags", "+faststart", str(out)]
-            proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
             t0 = time.time()
-            with ProcessPoolExecutor(args.workers) as pool:  # forked after prepare()
-                for done, raw in enumerate(pool.map(frame, range(n), chunksize=2), 1):
-                    proc.stdin.write(raw)
-                    if done % 300 == 0:
-                        print(f"{done}/{n} frames, {time.time() - t0:.0f} s", flush=True)
-            proc.stdin.close()
-            if proc.wait() != 0:
-                raise RuntimeError("ffmpeg failed")
-            hd = run.path(f"{args.name}-1080p.mp4")
-            subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-i",
-                            str(out), "-vf", "scale=1920:1080:flags=lanczos", "-c:v",
-                            "libx264", "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p",
-                            "-movflags", "+faststart", str(hd)], check=True)
+            with animate.RawEncoder(out, W, H, fps=FPS, crf=args.crf) as film_out:
+                with ProcessPoolExecutor(args.workers) as pool:  # forked after prepare()
+                    for done, raw in enumerate(animate.ordered_map(
+                            pool, frame, range(n), ahead=2 * args.workers), 1):
+                        film_out.write(raw)
+                        if done % 300 == 0:
+                            print(f"{done}/{n} frames, {time.time() - t0:.0f} s", flush=True)
+            hd = animate.transcode(out, run.path(f"{args.name}-1080p.mp4"))
             print(out, hd, f"{n / FPS:.1f} s", flush=True)

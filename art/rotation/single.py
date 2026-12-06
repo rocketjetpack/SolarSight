@@ -18,13 +18,11 @@ from __future__ import annotations
 
 import argparse
 import json
-import subprocess
 import sys
 import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-import imageio_ffmpeg
 import numpy as np
 import pandas as pd
 
@@ -34,7 +32,8 @@ import outlines as ol  # noqa: E402
 from hires import Hires  # noqa: E402
 from PIL import Image, ImageDraw, ImageFont  # noqa: E402
 
-from solarsight.art import review  # noqa: E402
+from solarsight.art import animate, review  # noqa: E402
+from solarsight.art.export import quantize  # noqa: E402
 from solarsight.art.studio import Studio  # noqa: E402
 
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
@@ -88,28 +87,19 @@ def compose(k: int) -> np.ndarray:
     img = look.overlay(img, ft, disk, FEATURES, PREDICTIONS, scale=SIZE / 1024)
     canvas = np.zeros((H, W, 3), np.float32)
     canvas[TOP:TOP + SIZE, LEFT:LEFT + SIZE] = img * look.edge_fade(SIZE, 80)[..., None]
-    canvas = look.stamp(canvas, t, 64, 60)
+    look.stamp(canvas, t, 64, 60, inplace=True)
     return canvas * (1 - TEXT[..., 3:4]) + TEXT[..., :3] * TEXT[..., 3:4]
 
 
 def render(k: int) -> bytes:
-    rng = np.random.default_rng(k)  # dither, moving like grain
-    q = np.floor(np.clip(compose(k), 0, 1) * 255 + rng.random((H, W, 3), dtype=np.float32))
-    return np.clip(q, 0, 255).astype(np.uint8).tobytes()
+    return quantize(compose(k), 8, seed=k, noise="rpdf").tobytes()  # dither, moving like grain
 
 
 def encode(ks: list[int], out: Path) -> None:
-    cmd = [imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-f", "rawvideo",
-           "-pix_fmt", "rgb24", "-s", f"{W}x{H}", "-r", str(FPS), "-i", "-", "-c:v", "libx264",
-           "-preset", "slow", "-crf", str(args.crf), "-pix_fmt", "yuv420p",
-           "-movflags", "+faststart", str(out)]
-    proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
-    with ProcessPoolExecutor(args.workers) as pool:  # forked after the globals are set
-        for raw in pool.map(render, ks, chunksize=2):
-            proc.stdin.write(raw)
-    proc.stdin.close()
-    if proc.wait() != 0:
-        raise RuntimeError("ffmpeg failed")
+    with animate.RawEncoder(out, W, H, fps=FPS, crf=args.crf) as film:
+        with ProcessPoolExecutor(args.workers) as pool:  # forked after the globals are set
+            for raw in animate.ordered_map(pool, render, ks, ahead=2 * args.workers):
+                film.write(raw)
 
 
 if __name__ == "__main__":
@@ -153,11 +143,7 @@ if __name__ == "__main__":
         t0 = time.time()
         encode(ks, out)
         print(f"encoded {len(ks)} frames in {time.time() - t0:.0f} s", flush=True)
-        hd = run.path(f"{args.name}-1080p.mp4")
-        subprocess.run([imageio_ffmpeg.get_ffmpeg_exe(), "-y", "-loglevel", "error", "-i",
-                        str(out), "-vf", "scale=1920:1080:flags=lanczos", "-c:v", "libx264",
-                        "-preset", "slow", "-crf", "18", "-pix_fmt", "yuv420p",
-                        "-movflags", "+faststart", str(hd)], check=True)
+        hd = animate.transcode(out, run.path(f"{args.name}-1080p.mp4"))
         mid = ks[len(ks) // 2]
         still = np.frombuffer(render(mid), np.uint8).reshape(H, W, 3)
         Image.fromarray(still).save(run.path("mid-frame.png"))

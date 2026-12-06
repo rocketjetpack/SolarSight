@@ -18,6 +18,15 @@ def listing_frame(rows) -> pd.DataFrame:
     return out.reset_index(drop=True)
 
 
+def _nearest_index(times: np.ndarray, wanted: np.ndarray) -> np.ndarray:
+    """For each wanted time, the index of the nearest of the sorted ``times``: on a tie the
+    earlier time, and of equal times the first. O((n + m) log n), no n x m matrix."""
+    right = np.clip(np.searchsorted(times, wanted, side="left"), 0, len(times) - 1)
+    left = np.clip(right - 1, 0, len(times) - 1)
+    k = np.where(np.abs(times[right] - wanted) < np.abs(times[left] - wanted), right, left)
+    return np.searchsorted(times, times[k], side="left")  # first of equal times
+
+
 def nearest(files: pd.DataFrame, targets, tolerance: pd.Timedelta) -> pd.DataFrame:
     """Per wavelength, the file nearest each target time within ``tolerance`` (no duplicates).
     Adds a ``target`` column (the target each file was chosen for; the first if several)."""
@@ -31,7 +40,7 @@ def nearest(files: pd.DataFrame, targets, tolerance: pd.Timedelta) -> pd.DataFra
         if not len(tt) or not len(targets):
             continue
         tv = targets.tz_convert(None).to_numpy()
-        k = np.abs(tt[None, :] - tv[:, None]).argmin(axis=1)
+        k = _nearest_index(tt, tv)
         ok = np.abs(tt[k] - tv) <= tolerance.to_timedelta64()
         pick = group.iloc[k[ok]].copy()
         pick["target"] = targets[ok]

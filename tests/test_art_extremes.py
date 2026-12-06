@@ -100,3 +100,17 @@ def test_ties_go_to_the_earliest_frame_and_merge_matches_one_pass():
     clean = np.where(c, np.inf, v)
     expected = np.where(np.isfinite(clean.min(axis=0)), clean.argmin(axis=0), -1)
     np.testing.assert_array_equal(one.arg, expected)  # argmin returns the first minimum
+
+
+def test_degradation_by_day_covers_the_span_with_padding():
+    from solarsight.art.extremes import degradation_by_day, degradation_factors
+
+    start = pd.Timestamp("2015-03-28 13:00", tz="UTC")
+    end = pd.Timestamp("2015-04-02", tz="UTC")
+    table = degradation_by_day(193, start, end)
+    days = list(table)
+    assert days[0] == pd.Timestamp("2015-03-26", tz="UTC")
+    assert days[-1] == pd.Timestamp("2015-04-04", tz="UTC") and len(days) == 10
+    np.testing.assert_array_equal(list(table.values()), degradation_factors(
+        193, [d.to_pydatetime() for d in days]))
+    assert table[(start + pd.Timedelta(hours=5)).normalize()] == table[days[2]]

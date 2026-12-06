@@ -19,7 +19,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-from solarsight.data.archive import COLUMNS, listing_frame, nearest  # noqa: F401 (re-exported)
+from solarsight.data.archive import listing_frame, nearest  # noqa: F401 (nearest: re-exported)
 from solarsight.data.download import DownloadItem, check_prefix
 
 BASE = "https://jsoc1.stanford.edu/data/aia/synoptic"
