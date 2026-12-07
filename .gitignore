@@ -71,3 +71,6 @@ art/*
 !art/cycles/
 art/cycles/*
 !art/cycles/profiles.py
+
+# The live site's seed catalogue (scripts/build_site_db.py), copied here to deploy
+deploy/seed/*.sqlite*

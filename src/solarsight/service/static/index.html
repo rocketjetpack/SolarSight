@@ -1,0 +1,134 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SolarSight live: coronal holes, frame by frame</title>
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+<header class="top">
+  <div>
+    <h1>SolarSight live</h1>
+    <p class="subtitle">Coronal holes outlined by a neural network in SDO/AIA images, tracked
+      from frame to frame. <strong>Model predictions, not observations.</strong></p>
+  </div>
+  <p id="status" class="status" aria-live="polite"></p>
+</header>
+
+<section class="controls" aria-label="Time">
+  <label class="field">Date <input type="date" id="date"></label>
+  <div class="buttons" role="group" aria-label="Step">
+    <button id="prev-day" title="Previous day (Shift+←)">−1 d</button>
+    <button id="prev-run" title="Previous frame (←)">◀</button>
+    <button id="play" title="Play / pause (Space)" aria-pressed="false">Play</button>
+    <button id="next-run" title="Next frame (→)">▶</button>
+    <button id="next-day" title="Next day (Shift+→)">+1 d</button>
+    <button id="latest" title="The newest frame">Latest</button>
+  </div>
+  <label class="field">Image
+    <select id="channel">
+      <option value="193" selected>AIA 193 Å</option>
+      <option value="211">AIA 211 Å</option>
+      <option value="171">AIA 171 Å</option>
+      <option value="304">AIA 304 Å</option>
+      <option value="335">AIA 335 Å</option>
+      <option value="94">AIA 94 Å</option>
+      <option value="131">AIA 131 Å</option>
+    </select>
+  </label>
+  <div class="toggles" role="group" aria-label="Show">
+    <label><input type="checkbox" id="show-scss" checked>
+      <span class="key key-scss" aria-hidden="true"></span>SCSS-Net</label>
+    <label><input type="checkbox" id="show-nssc" checked>
+      <span class="key key-nssc" aria-hidden="true"></span>NSSC</label>
+    <label><input type="checkbox" id="show-ids" checked>IDs</label>
+    <label><input type="checkbox" id="show-limb">Limb</label>
+  </div>
+</section>
+
+<section class="overview" aria-label="The whole record">
+  <div class="overview-head">
+    <span class="chart-title">Holes per day, whole record</span>
+    <span class="hint">click to jump</span>
+  </div>
+  <svg id="overview" role="img" aria-label="Number of coronal holes per day over the whole record"></svg>
+  <div id="overview-tip" class="tooltip" hidden></div>
+</section>
+
+<section class="window" aria-label="Frames in view">
+  <button id="prev-window" title="Previous 27 days">«</button>
+  <span id="window-start" class="window-date"></span>
+  <input type="range" id="slider" min="0" max="0" value="0" aria-label="Frame">
+  <span id="window-end" class="window-date"></span>
+  <button id="next-window" title="Next 27 days">»</button>
+</section>
+
+<main class="main">
+  <section class="viewer" aria-label="Image and outlines">
+    <div id="stage" class="stage">
+      <img id="sun" alt="" decoding="async">
+      <svg id="overlay" class="overlay" aria-hidden="true"></svg>
+      <div id="labels" class="labels"></div>
+      <p id="image-note" class="image-note" hidden></p>
+    </div>
+    <p id="frame-info" class="frame-info"></p>
+  </section>
+
+  <aside class="panel">
+    <section aria-labelledby="holes-title">
+      <h2 id="holes-title">Holes in this frame</h2>
+      <table class="holes">
+        <thead><tr><th>ID</th><th>first seen as</th><th class="num">area (MSH)</th></tr></thead>
+        <tbody id="holes"></tbody>
+      </table>
+      <p id="no-holes" class="muted" hidden>No coronal hole outlined in this frame.</p>
+    </section>
+
+    <section id="track" class="track" aria-labelledby="track-title" hidden>
+      <h2 id="track-title"></h2>
+      <dl id="track-facts" class="facts"></dl>
+      <div class="legend" aria-hidden="true">
+        <span><i class="line line-union"></i>Either convention</span>
+        <span><i class="line line-scss"></i>SCSS-Net</span>
+        <span><i class="line line-nssc"></i>NSSC</span>
+        <span><i class="tick"></i>Not matched</span>
+      </div>
+      <div class="chart-wrap">
+        <svg id="track-chart" role="img"></svg>
+        <div id="track-tip" class="tooltip" hidden></div>
+      </div>
+      <div class="buttons">
+        <button id="track-first">First seen</button>
+        <button id="track-last">Last seen</button>
+      </div>
+      <details>
+        <summary>Events and table</summary>
+        <ul id="track-events" class="events"></ul>
+        <table class="obs">
+          <thead><tr><th>time (UT)</th><th>status</th><th class="num">either</th>
+            <th class="num">SCSS-Net</th><th class="num">NSSC</th></tr></thead>
+          <tbody id="track-table"></tbody>
+        </table>
+      </details>
+    </section>
+    <section class="about">
+      <h2>What this is</h2>
+      <p>Every hour the newest AIA images go through the
+        <a href="https://github.com/rocketjetpack/SolarSight">SolarSight</a> model, which outlines
+        coronal holes in two labelling conventions: SCSS-Net (blue) and NSSC (orange, dashed). A
+        hole is a region either convention outlines, with at least 500 millionths of the
+        hemisphere away from the limb. Each hole keeps one ID while it crosses the disk;
+        <em>first seen</em> is when the model first outlined it, not when it formed. Frames before
+        the live service started are the daily archive (one a day, 2010–2026).</p>
+    </section>
+  </aside>
+</main>
+
+<footer class="credits">
+  Images: <a href="https://helioviewer.org">Helioviewer.org</a>, courtesy of NASA/SDO and the
+  AIA science team. Outlines and tracks: SolarSight, model predictions, not observations.
+</footer>
+<script src="/static/app.js"></script>
+</body>
+</html>

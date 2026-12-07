@@ -1,0 +1,21 @@
+# docker compose -f deploy/compose.yaml up -d --build
+# Put the seed catalogue at deploy/seed/solarsight-seed.sqlite before the first start.
+services:
+  solarsight:
+    build:
+      context: .
+      args:
+        SOLARSIGHT_REF: main
+    image: solarsight-live
+    ports:
+      - "8000:8000"
+    volumes:
+      - solarsight-data:/data
+      - ./seed:/seed:ro
+    environment:
+      SOLARSIGHT_LIMIT: "12"     # most frames per hourly pass (catching up after downtime)
+      # OMP_NUM_THREADS: "4"     # cap the model's CPU threads on a shared machine
+    restart: unless-stopped
+
+volumes:
+  solarsight-data:

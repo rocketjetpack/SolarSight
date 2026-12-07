@@ -32,9 +32,9 @@ import solarsight
 result = solarsight.detect("2024-12-19 00:00")  # nearest AIA images in all 7 EUV channels
 print(result)
 # Detection(2024-12-19 00:00:06 UT, 7/7 channels; SCSS-Net convention: 1 hole, 9,417 MSH;
-#           NSSC convention: 1 hole, 9,967 MSH; overlap 0.91)
+#           NSSC convention: 2 holes, 9,967 MSH; overlap 0.91)
 
-result.holes()     # one row per hole: lat, lon, Carrington lon, area (MSH), mean probability
+result.holes()     # one row per hole: position, area (MSH), each convention's area
 result.plot()      # AIA 193 Å with both outlines
 result.masks["coronal_hole"]   # boolean 512 x 512 mask, north up, disk centred
 result.save("2024-12-19.npz")  # probabilities, masks, image, metadata
@@ -55,6 +55,56 @@ import pandas as pd
 results = solarsight.detect(pd.date_range("2024-12-01", "2024-12-31", freq="D"))
 holes = pd.concat([r.holes().assign(time=r.time) for r in results])
 ```
+
+**What counts as a hole.** A hole is a connected region of either convention's outline, so
+each convention's area inside it is a column of `holes()`. It counts if at least 500 MSH of
+it lies at μ ≥ 0.3, so a sliver on the limb can't pass on foreshortening-inflated area. A
+region reaching 70° latitude is a polar cap (`kind="cap"`), one per hemisphere.
+`summary()` and the printout count each convention's own holes by the same rule.
+
+**Following holes from day to day.** `track` detects once a day and gives each hole an ID
+that it keeps for its passage across the disk:
+
+```python
+tracks = solarsight.track("2024-12-01", "2024-12-31")
+print(tracks)
+# Tracks(2024-12-01 to 2024-12-31: 15 hole tracks, 7 transient, 2 open; 2 polar-cap tracks)
+
+tracks.on("2024-12-19")            # that day's holes with their IDs
+tracks.history("CH-20241217-01")   # one hole, day by day: areas, position, status
+tracks.tracks                      # one row per track: first and last day, how it began and ended
+tracks.plot("CH-20241217-01")      # area against time, and its path across the disk
+```
+
+- **IDs** are `CH-YYYYMMDD-NN`: the first (requested UT) day the model outlined the hole, and
+  a count of that day's new holes, largest first. Polar caps are `PCH-N-…` and `PCH-S-…`. A
+  hole that comes round again a rotation later gets a new ID.
+- **Matching** compares outlines on a Carrington grid, where a rigidly rotating hole stays
+  put. Holes that merge keep all their IDs, and get them back if they separate within 5
+  days; a piece that splits off starts a track `split_from` its parent. A single missed day
+  is bridged.
+- **How a track begins and ends:** `rotated_in` / `rotated_out` at the limbs; `appeared` /
+  `disappeared` on the disk; `split`, `merged`, `grew` (from a region too small to count),
+  and a few more (`solarsight.tracking.tracker`).
+- ⚠ **First seen is not formed.** Across 2010–2026, 91% of the holes that appear on the disk
+  do so east of the central meridian, and 83% of those that disappear do so west of it. Real
+  formation and decay would be spread evenly. The model mostly starts outlining a hole some
+  way onto the disk and stops before the west limb, at a distance that depends on how dark
+  the hole is. First and last days are when the model saw the hole.
+- **Any cadence:** the rules are in days, so hourly frames work too. A missed frame counts
+  the hours since the previous one (at most 24); a new hole is judged against the frame a
+  day before. With one frame a day these are the daily rules, and the archive's catalogue is
+  unchanged by them.
+- The whole archive: `python scripts/track_holes.py` writes a catalogue to `outputs/tracks/`
+  (`--update` adds new days); `python scripts/track_report.py <catalogue>` writes statistics
+  and review sheets. `solarsight.tracking.database` keeps a catalogue in SQLite that grows
+  frame by frame (the live site's).
+
+**The live site.** `deploy/` builds a container that runs the model every hour on the newest
+AIA frames from Helioviewer and tracks the holes in a SQLite catalogue, keeping no images.
+It serves a page for scrubbing through the catalogue over Helioviewer's images, with each
+hole's ID and its track. The catalogue starts from the 2010–2026 archive
+(`python scripts/build_site_db.py`). See `deploy/README.md`.
 
 **The steps.** `detect` is three steps, each usable on its own:
 
@@ -91,8 +141,9 @@ foreshortening. The correction is capped at μ = 0.1, about 84° from disk centr
 near the limb are lower bounds. Positions are area-weighted centroids.
 
 **Model file.** `load_model()` looks for `solarsight-coronal-holes-v1.pt` (98 MB) in
-`~/.cache/solarsight/models/`. The file is not published yet. In a checkout with the training
-run and cache, `python scripts/export_model.py` writes it there. `load_model` also accepts a
+`~/.cache/solarsight/models/`, and otherwise downloads it once from the repository's
+`model-v1` release, checking its SHA-256. In a checkout with the training run and cache,
+`python scripts/export_model.py` writes the same file. `load_model` also accepts a
 model file path or a training run directory (`runs/<name>`).
 
 ---
@@ -132,8 +183,9 @@ model file path or a training run directory (`runs/<name>`).
 | Training loop (resumable, TensorBoard) | `src/solarsight/training/`, `scripts/train.py` | Implemented |
 | Evaluation and diagnostics | `src/solarsight/analysis/`, `scripts/compare_runs.py`, `scripts/diagnose_runs.py` | Implemented |
 | Inference on unlabelled dates | `scripts/daily_inference.py` (`analysis.diagnostics.predict`) | Implemented |
-| Public API: `solarsight.detect(time)`, model files | `src/solarsight/inference.py`, `scripts/export_model.py`, `examples/` | Implemented; model file not yet published, live fetching untested |
-| Coronal-hole tracking (identity from first detection) | — | Planned |
+| Public API: `solarsight.detect(time)`, model files | `src/solarsight/inference.py`, `scripts/export_model.py`, `examples/` | Implemented; model release `model-v1` to be published, live fetching untested |
+| Coronal-hole tracking (identity from first detection) | `src/solarsight/tracking/`, `scripts/track_holes.py`, `scripts/track_report.py` | Implemented; 2010–2026 catalogue built. On-disk appearances are mostly the model's view, not formation |
+| Live site: hourly detection, SQLite catalogue, scrubbable page | `src/solarsight/service/`, `src/solarsight/tracking/database.py`, `scripts/build_site_db.py`, `deploy/` | Implemented and tested offline; container not yet built, hourly flicker not yet measured |
 | Visualization: network diagram, activations, overlays | `src/solarsight/visualization/` | Implemented |
 | Data-art toolkit | `src/solarsight/art/`, `art/` | Implemented |
 | Feature atlas and inference app | `outputs/atlas/` | Not started |
@@ -149,6 +201,7 @@ model file path or a training run directory (`runs/<name>`).
 solarsight/
 ├── app/
 │   └── frame_review.py         # Streamlit review of QC-flagged frames
+├── deploy/                     # The live site's container (Dockerfile, compose, README)
 ├── configs/
 │   ├── data.yaml               # Image size, target feature, normalization, splits
 │   ├── model_unet.yaml         # U-Net architecture and encoder
@@ -172,9 +225,14 @@ solarsight/
 │   └── GeneralNotes.md         # Design notes and dated work log
 ├── scripts/
 │   ├── convert_scss_net.py     # Bulk SCSS-Net → SolarSight JSON conversion
-│   └── export_model.py         # A training run → self-contained model file (load_model)
+│   ├── export_model.py         # A training run → self-contained model file (load_model)
+│   ├── track_holes.py          # Track holes through the stored daily predictions
+│   ├── track_report.py         # Statistics and review sheets for a track catalogue
+│   └── build_site_db.py        # The live site's seed catalogue (SQLite) from the archive
 ├── src/solarsight/
 │   ├── inference.py            # Public API: fetch, load_model, detect, Detection
+│   ├── tracking/               # Hole definition, Carrington grid, tracker, catalogues
+│   ├── service/                # Live site: hourly ingest, API, the page (solarsight-service)
 │   ├── data/                   # Ingest, downloads, frame store, dataset
 │   ├── preprocessing/          # Registration, intensity, labels, QC, splits, caches
 │   ├── models/                 # Data contracts and network definitions
@@ -219,8 +277,11 @@ uv sync
 # Training, data curation, the review apps and figures: the research extra
 uv sync --extra research
 
+# The live site (solarsight-service): the web extra
+uv sync --extra web
+
 # Everything, plus the development tools (pytest, ruff, mypy, JupyterLab, ...); dev
-# includes research
+# includes research and web
 uv sync --extra dev
 ```
 
@@ -490,6 +551,8 @@ when you make a choice that affects the data or the model.
 - [x] Active-region segmentation
 - [x] Filament segmentation (MAGFiLO labels): built, then removed 2026-12-06 (history at 640dbc0)
 - [ ] Visualizations: solar portraits, feature maps, uncertainty maps
+- [x] Coronal-hole tracking, 2010–2026 catalogue
+- [x] Live site: hourly detections in a container, scrubbable over Helioviewer (`deploy/`)
 - [ ] Interactive solar atlas and Streamlit inference app
 
 ---

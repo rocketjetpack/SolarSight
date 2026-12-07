@@ -13,7 +13,7 @@ license = { text = "MIT" }
 # Core: what `import solarsight; solarsight.detect(...)` needs (fetch, preprocess, predict,
 # measure, plot). Training, data curation, apps and figures need the `research` extra.
 dependencies = [
-    "numpy>=1.26",
+    "numpy>=2.0",
     "scipy>=1.12",
     "pandas>=2.2",
     "pyarrow>=15.0",
@@ -52,7 +52,8 @@ research = [
     "tifffile>=2024.1",
 ]
 dev = [
-    "solarsight[research]",
+    "solarsight[research,web]",
+    "httpx>=0.27",  # fastapi.testclient
     "jupyterlab>=4.1",
     "ipykernel>=6.29",
     "pytest>=8.0",
@@ -65,6 +66,14 @@ art = [
     "imageio-ffmpeg>=0.5",
     "shapely>=2.0",
 ]
+# The live site (solarsight-service; deploy/ has the container)
+web = [
+    "fastapi>=0.110",
+    "uvicorn>=0.29",
+]
+
+[project.scripts]
+solarsight-service = "solarsight.service.__main__:main"
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/solarsight"]

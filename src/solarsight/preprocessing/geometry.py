@@ -146,6 +146,18 @@ def mu_grid(size: int) -> np.ndarray:
     return mu
 
 
+@lru_cache(maxsize=8)
+def pixel_area_msh(size: int, mu_min: float = 0.1) -> np.ndarray:
+    """Area of the solar surface under each pixel of the canonical grid, in millionths of the
+    solar hemisphere (MSH): projected area / max(mu, mu_min); zero off the disk. The floor
+    keeps limb pixels finite, so areas near the limb are lower bounds of the inflation."""
+    side = 1 / canonical_radius(size)  # solar radii
+    area = side**2 / np.maximum(mu_grid(size).astype(np.float64), mu_min) * 1e6 / (2 * np.pi)
+    area = np.where(radius_grid(size) <= 1.0, area, 0.0)
+    area.setflags(write=False)
+    return area
+
+
 def disk_mask(size: int, max_radius: float = 1.0) -> np.ndarray:
     return radius_grid(size) <= max_radius
 

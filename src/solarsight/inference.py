@@ -85,7 +85,8 @@ MODELS = {
         description="U-Net (ResNet-34 encoder) on the 7 AIA EUV channels at 512 px; coronal "
                     "holes in the SCSS-Net and NSSC conventions (training run "
                     "scss_nssc_heads_s42)",
-        url=None,  # not published yet: see load_model
+        url="https://github.com/rocketjetpack/SolarSight/releases/download/model-v1/"
+            "solarsight-coronal-holes-v1.pt",
         sha256="7d992b5e134bc8bd6ed9077087c76f85d86b0541538d60a78f375dd20bda9c30",
     ),
 }
@@ -564,71 +565,53 @@ class Detection:
         return float(sun.B0(self.time.tz_convert(None).to_pydatetime()).to_value("deg"))
 
     @cached_property
+    def l0_deg(self) -> float:
+        """Carrington longitude of disk centre at ``time``."""
+        from sunpy.coordinates import sun
+
+        return float(sun.L0(self.time.tz_convert(None).to_pydatetime()).to_value("deg"))
+
+    @property
     def pixel_area(self) -> np.ndarray:
         """Area of the solar surface under each pixel, in millionths of the solar hemisphere
         (MSH): projected area / max(mu, MU_MIN); zero off the disk."""
-        from solarsight.preprocessing.geometry import canonical_radius, disk_mask, mu_grid
+        from solarsight.preprocessing.geometry import pixel_area_msh
 
-        side = 1 / canonical_radius(self.size)  # solar radii
-        area = side**2 / np.maximum(mu_grid(self.size), MU_MIN) * 1e6 / (2 * np.pi)
-        return np.where(disk_mask(self.size), area, 0.0)
+        return pixel_area_msh(self.size, MU_MIN)
 
-    def holes(self, min_area: float = 1000.0) -> pd.DataFrame:
-        """One row per predicted hole (8-connected region of a mask), largest first. Columns:
-        - feature and its label;
+    def holes(self, min_area: float | None = None) -> pd.DataFrame:
+        """One row per hole, largest first. A hole is an 8-connected region of the union of
+        the conventions' outlines, so each convention's area inside it is a column
+        (``solarsight.tracking.objects`` has the full definition). Columns:
+        - ``kind``: "hole", or "cap" for a hemisphere's polar cap (``hemisphere``); holes
+          joined to a cap are ``attached_to_cap``;
         - centroid ``lat`` and ``lon`` (from the central meridian), and ``carrington_lon``, in
-          degrees, area-weighted;
-        - ``area_msh``: foreshortening-corrected area (``pixel_area``);
-        - ``mean_probability``, and the centroid ``x``, ``y`` in grid px.
+          degrees, area-weighted on the sphere;
+        - ``area_msh``: foreshortening-corrected area (``pixel_area``); ``core_area_msh``: the
+          part at mu >= 0.3; ``area_<feature>``: each convention's part;
+        - ``overlap`` of the two conventions inside the hole, median ``mu``,
+          ``mean_probability``, a cap's ``edge_lat``, and the centroid ``x``, ``y`` in grid
+          px.
 
-        Holes under ``min_area`` MSH are left out."""
-        import cv2
-        from sunpy.coordinates import sun
+        A hole counts if its core area is at least ``min_area`` MSH (default 500; caps: total
+        area), so limb slivers don't pass on inflated area."""
+        return self._holes(self.features, min_area).table.drop(columns="object")
 
-        from solarsight.preprocessing.geometry import disk_coordinates, to_heliographic
+    def _holes(self, features, min_area: float | None):
+        from solarsight.tracking.objects import MIN_AREA_MSH, find_holes
 
-        lat, lon = (np.degrees(np.nan_to_num(a)).ravel() for a in
-                    to_heliographic(*disk_coordinates(self.size), self.b0_deg))
-        l0 = float(sun.L0(self.time.tz_convert(None).to_pydatetime()).to_value("deg"))
-        yy, xx = (a.ravel() for a in np.mgrid[0:self.size, 0:self.size])
-        weight = self.pixel_area.ravel()
-        rows = []
-        for k, feature in enumerate(self.features):
-            n, labels = cv2.connectedComponents(self.masks[feature].astype(np.uint8),
-                                                connectivity=8)
-            labels = labels.ravel()
-            area = np.bincount(labels, weights=weight, minlength=n)
+        k = [self.features.index(f) for f in features]
+        return find_holes(self.probabilities[k], features, self.thresholds, self.b0_deg,
+                          self.l0_deg, min_area=MIN_AREA_MSH if min_area is None else min_area)
 
-            def mean(values, labels=labels, area=area, n=n):
-                return np.bincount(labels, weights=weight * values, minlength=n) / np.maximum(
-                    area, 1e-12)
-
-            prob = self.probabilities[k].ravel()
-            columns = {"lat": mean(lat), "lon": mean(lon), "x": mean(xx), "y": mean(yy),
-                       "mean_probability": mean(prob)}
-            for j in range(1, n):
-                if area[j] >= min_area:
-                    rows.append({
-                        "feature": feature, "label": self.labels[feature],
-                        "lat": columns["lat"][j], "lon": columns["lon"][j],
-                        "carrington_lon": (l0 + columns["lon"][j]) % 360,
-                        "area_msh": area[j], "mean_probability": columns["mean_probability"][j],
-                        "x": columns["x"][j], "y": columns["y"][j],
-                    })
-        table = pd.DataFrame(rows, columns=["feature", "label", "lat", "lon", "carrington_lon",
-                                            "area_msh", "mean_probability", "x", "y"])
-        return (table.sort_values(["feature", "area_msh"], ascending=[True, False])
-                .reset_index(drop=True))
-
-    def summary(self, min_area: float = 1000.0) -> pd.DataFrame:
-        """Per feature: holes of at least ``min_area`` MSH, total area (MSH, all of the mask)
-        and the fraction of the disk's projected area inside the mask."""
+    def summary(self, min_area: float | None = None) -> pd.DataFrame:
+        """Per feature: its holes on its own outline (the ``holes`` rule), total area (MSH, all
+        of the mask) and the fraction of the disk's projected area inside the mask."""
         from solarsight.preprocessing.geometry import disk_mask
 
-        holes = self.holes(min_area)
         disk = disk_mask(self.size).sum()
         rows = [{"feature": f, "label": self.labels[f],
-                 "holes": int((holes["feature"] == f).sum()),
+                 "holes": len(self._holes((f,), min_area).table),
                  "area_msh": float(self.pixel_area[self.masks[f]].sum()),
                  "disk_fraction": float(self.masks[f].sum() / disk),
                  "threshold": self.thresholds[f]} for f in self.features]

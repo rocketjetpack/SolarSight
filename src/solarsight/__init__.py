@@ -7,7 +7,10 @@ conventions.
     print(result)
     result.plot()
 
-See ``solarsight.inference`` for the steps (``fetch``, ``load_model``, ``Model.predict``).
+    tracks = solarsight.track("2024-12-01", "2024-12-31")   # one ID per hole, day to day
+
+See ``solarsight.inference`` for the steps (``fetch``, ``load_model``, ``Model.predict``) and
+``solarsight.tracking`` for the tracking rules.
 The names below load on first use, so ``import solarsight`` and its research subpackages
 (training, preprocessing, art) don't import torch until they need it.
 """
@@ -20,12 +23,15 @@ try:
 except PackageNotFoundError:  # running from a source tree that isn't installed
     __version__ = "0+unknown"
 
-__all__ = ["Detection", "Model", "Observation", "detect", "fetch", "load_model"]
+_MODULES = {"Detection": "inference", "Model": "inference", "Observation": "inference",
+            "detect": "inference", "fetch": "inference", "load_model": "inference",
+            "Tracks": "tracking", "track": "tracking"}
+__all__ = sorted(_MODULES)
 
 
 def __getattr__(name: str):
-    if name in __all__:
-        return getattr(import_module("solarsight.inference"), name)
+    if name in _MODULES:
+        return getattr(import_module(f"solarsight.{_MODULES[name]}"), name)
     raise AttributeError(f"module 'solarsight' has no attribute {name!r}")
 
 

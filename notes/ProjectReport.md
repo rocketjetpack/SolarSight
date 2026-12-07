@@ -219,7 +219,7 @@ session log. All dates are 2026.
 | 12-03 | Training times of all runs (§9.6). Two-output model demo notebook. Temporal-context check: averaging neighbouring days doesn't help (§12.7). Data-loading profile: CPU-bound, not storage-bound (§9.4). Discussion of a general CH/AR/filament model (§17). MAGFiLO cache rescaled (`magfilo_v2`). Per-output selection score; five seeds of the general model (`general_s42..46`, §11.7): coronal holes equal the specialists, filaments trail by 0.057 tolerant F1. NumPy huge-page stalls found and switched off (§9.4). |
 | 12-04 | Loss options in the trainer (output weighting, tolerant Dice, clDice; §9.1). Encoder benchmark (§8.1). 14-run sweep (§11.8): tolerant Dice +0.037 tolerant F1 on filaments but 15% thinner; clDice worse; EfficientNetV2-S equals ResNet-34, ConvNeXt-Tiny worse; equal output weights recover ~30% of the general model's filament gap. |
 | 12-06 | Filament work removed (§1). Agreement film refined in 30 s 4K tests: afterglow, push-in, textured Sun, and a framed layout with a live overlap readout (§14.3). |
-| 12-07 | Public API: `import solarsight; solarsight.detect(time)` (§13.1). It fetches the 7 channels, preprocesses exactly as in training (bit-identical inputs) and runs the combined model; about 1 s per time on CPU once downloaded. Lean core dependencies, with a `research` extra. Full 4K agreement film rendered (10.7 h, §14.3). Coronal-hole tracking measured and planned (§17 item 9). |
+| 12-07 | Public API: `import solarsight; solarsight.detect(time)` (§13.1). It fetches the 7 channels, preprocesses exactly as in training (bit-identical inputs) and runs the combined model; about 1 s per time on CPU once downloaded. Lean core dependencies, with a `research` extra. Full 4K agreement film rendered (10.7 h, §14.3). Coronal-hole tracking measured, planned and built (§13.2): one ID per hole per disk passage, a 2010–2026 catalogue (3,342 hole tracks), `solarsight.track`. Finding: holes that "appear" on the disk are mostly the model's view, not formation. The live site built (§13.3): the tracker made cadence-independent (the archive catalogue unchanged, table for table), a SQLite catalogue that grows frame by frame, an hourly ingest, an API and a scrubbable page over Helioviewer's images, a container, and the seed catalogue from the archive. |
 
 ---
 
@@ -2122,7 +2122,199 @@ result.holes(); result.plot(); result.save("x.npz")
   `fetch_one`);
 - a clean install from the package index (some locked packages aren't in the local cache).
 
-**Areas:** in MSH with a 1/max(μ, 0.1) correction. See §17 item 9 for flaws found later.
+**Areas:** in MSH with a 1/max(μ, 0.1) correction. `Detection.holes()` now uses the
+tracker's hole definition (§13.2): union of both conventions, and a size rule on the area at
+μ ≥ 0.3.
+
+### 13.2 Coronal-hole tracking (12-07)
+
+**Goal (the user's idea):** tag each detected hole with the day the model first identified it,
+and follow that hole until it disappears. Decisions: one ID per disk passage (a hole coming
+round again gets a new ID); identity is the union of both conventions' outlines, with each
+convention's area recorded; polar holes tracked and flagged.
+
+**Method** (`src/solarsight/tracking/`):
+- **One hole definition** (`objects.py`), shared with `Detection.holes()`:
+  - an 8-connected region of either convention's outline (each at its threshold);
+  - it counts if ≥ 500 MSH lies at μ ≥ 0.3. The old rule, on total area with a 1/max(μ, 0.1)
+    correction, let limb slivers through;
+  - a region reaching |lat| ≥ 70° is polar: its part poleward of 60° joins that hemisphere's
+    cap, and its other parts are ordinary holes flagged `attached_to_cap`;
+  - centroids are vector means on the sphere.
+- **Matching** (`grid.py`, `tracker.py`) on a 0.5° Carrington grid, where a rigidly rotating
+  hole stays on the same cells, so no image warping:
+  - overlap only on cells seen at μ ≥ 0.2 on both days;
+  - a link needs 0.2 of the smaller co-visible area and 50 MSH shared;
+  - each track takes the linked hole it overlaps most.
+- **Merges and splits:** a merged hole carries all IDs, and each keeps its last outline of its
+  own. A split within 5 days returns each piece to its ID by that outline; after 5 days the
+  smaller ones end as `merged`. A piece that no track takes starts a track `split_from` its
+  parent; one that rejoins within 3 days ends as `rejoined`.
+- **Missed days:** one missed day is bridged; a "faint" day (p ≥ 0.35 over half the outline)
+  is not a miss; a track ends after 2 misses while well in view. Visibility follows the size
+  rule, so a hole is out of view when what remains at μ ≥ 0.3 is under 500 MSH.
+- **Days:**
+  - keyed by `requested_date`;
+  - degraded days (no 193 Å, or under 4 channels) can't start or end tracks;
+  - days with under 2 channels are skipped (23 in the archive);
+  - gaps over 7 days end every hole track (`data_gap`).
+- **Polar caps:** one track per hemisphere (`PCH-N-YYYYMMDD`), ending after 54 pole-facing
+  days without a cap.
+- **IDs:** `CH-YYYYMMDD-NN` (first day, rank of area among that day's new holes).
+- **Catalogue** (`store.py`): observations, tracks, events and links as parquet, plus state.
+  Adding days one at a time equals a full run (tested), and re-running a day changes nothing.
+- **Entry points:** `solarsight.track(start, end)` returns `Tracks` (`on`, `history`, `plot`,
+  `select`); `scripts/track_holes.py` runs the stored daily predictions (`--update` adds
+  days); `scripts/track_report.py` writes statistics, review sheets and strips.
+- **Tests:** 23 synthetic tests (`tests/test_tracking.py`; helpers in
+  `tests/synthetic_holes.py`): Carrington-fixed caps drawn with the real B0 and L0, covering:
+  - rotation in and out, appearing and disappearing, a bridged miss, faint days, data gaps
+    and degraded days;
+  - splits, a merge that separates again with its IDs back, a lasting merge, a split piece
+    rejoining, and growth from a sub-threshold region;
+  - a polar cap held through a year, and one ending;
+  - full equal to incremental, and the API.
+
+**Archive catalogue** (`outputs/tracks/scss_nssc_heads_s42/`; 5,948 days in 12.5 min on CPU):
+- 3,342 hole tracks, 40% transient (seen on under 3 days); 8 polar-cap tracks; 1,107 holes
+  attached to a cap at some point.
+- Non-transient births (1,997):
+  - `rotated_in` 32%;
+  - `appeared` (on the disk) 38%;
+  - `uncertain` (partly near the limb) 17%;
+  - `from_cap` 6%, `split` 4%, `grew` 2%.
+- Non-transient deaths: `rotated_out` 57%, `disappeared` 21%, `uncertain` 15%,
+  `absorbed_by_cap` 4%, `merged` 3%.
+- Full passages (rotated in and out, n = 500): seen on a median of 11 days (IQR 10–13), from a
+  median of 68° east to 66° west.
+- Merges: 1,147 merge events, 447 later separations, 254 lasting merges. Splits: 383, of
+  which 110 rejoined within 3 days.
+- Per year:
+  - holes per day 2.4–4.1, highest 2018–19;
+  - transient share 27–54%, highest in the minimum years 2018–21 (the 8-bit floor, §17
+    item 8);
+  - merges 0.06–0.45 per day;
+  - the median overlap of a linked hole with its previous outline is 0.88–0.94.
+- Review sheets for CR 2286–2298 and random strips (`report/`), checked by eye: IDs hold
+  through rotation, and a merge on 2025-01-13 separated the next day with both IDs back.
+
+**Finding: holes that "appear" on the disk are mostly the model's view, not formation.**
+- **Where they appear:** 91% of on-disk appearances are east of the central meridian (mean
+  CMD −30°), and 83% of on-disk disappearances west of it (+20°). Formation and decay would
+  be spread evenly.
+- **Re-detection:** a hole seen today is matched again tomorrow 97–99% of the time when it
+  will be 30–75° east, 91% at the central meridian, and 66–76% within 30° of the west limb.
+- **By eye:** in 6 of 8 large appearances checked, the hole is plainly dark in 193 Å the day
+  before, about 55–65° east, without an outline. One was 15,900 MSH on its "birth" day.
+- **Darkness test** (median 193 Å byte inside the outline minus quiet Sun at the same μ;
+  ratio of the day before to the day of):
+  - 57% of appearing holes' regions were already at least half as dark the day before
+    (median ratio 0.54);
+  - holes that genuinely rotated in from the limb give 0.51;
+  - splitting appearances at 0.5 leaves both halves equally east-heavy (92% vs 91%), so a
+    simple darkness threshold doesn't isolate formation either.
+- **Why:** a hole's contrast falls toward the limb only modestly (relative to its value at the
+  central meridian: 1.0 at μ ≥ 0.75, ~0.9 at μ 0.5, ~0.75 at μ 0.3, for detected holes).
+  The model's starting distance depends on the hole's darkness: dark holes from about 68°
+  east, fainter ones from 50–20°.
+- **Consequences:**
+  - the tracker calls these `appeared` / `disappeared`, records `contrast`, `dark_before` and
+    `dark_after` as evidence, and makes no claim of formation;
+  - first and last days are when the model saw the hole;
+  - a rough population estimate: if formation were even across the disk, about 134 of the
+    765 appearances are formation (twice the 67 west of the central meridian), and about 138
+    of the 416 disappearances are decay.
+- **What this means for the model:** its effective field of view for coronal holes is
+  narrower than the disk and contrast-dependent, and the boundaries near the limb are
+  where the two conventions also part (see the SCSS-Net outline shrinking faster toward the
+  west limb in `Tracks.plot`).
+
+### 13.3 The live site (12-07)
+
+**Goal (user):** a website in a container that installs SolarSight from the repository, runs
+the model on the newest SDO images about once an hour, keeps no images, saves each run's
+objects and tracks in SQLite, and lets a visitor scrub through time over images pulled from
+Helioviewer. Decisions: the model file is a GitHub release asset (`model-v1`, downloaded and
+SHA-256-checked on first start); the history is seeded with the 2010–2026 archive; the image
+is updated by rebuilding.
+
+**Tracking at any cadence.** The tracker's rules counted frames: at an hourly cadence a hole
+would have ended after 2 faint hours, a polar cap after 54 hours, and `rotated_in` births
+would have vanished (an hour moves a hole 0.55°). Changes (`tracking/tracker.py`):
+- **Two time keys.** A frame's requested time drives the rules; its observation time keys
+  rows. A frame whose observation isn't newer than the last one's is skipped as `stale`
+  (Helioviewer answering two requests with the same image).
+- **Rules in time, not frames.** A missed frame adds the hours since the previous frame, at
+  most 24, toward `max_misses` and `max_unseen` days. A cap's absence adds the days elapsed.
+  Merge expiry and rejoining compare hours.
+- **Births** are judged against the newest frame at least a day older (a small ring of
+  recent frames), not the previous frame.
+- **IDs** count on through a date across frames, kept in the state.
+- **Check:** with one frame a day every rule reduces to the daily one. The re-run archive
+  catalogue equals the earlier one table for table (32,984 observations, 3,350 tracks, 8,672
+  events, 17,016 links; dtypes and the parameter hash `c07164a636cb` too). Golden tables from
+  the earlier tracker are tests (`tests/data/tracking_golden/`).
+
+**The SQLite catalogue** (`tracking/database.py`):
+- **Tables.** The four parquet tables, plus:
+  - `runs`: one per requested time, with its status (tracked, unusable, stale, no_data,
+    error) and origin (archive, backfill, hourly);
+  - `channel_frames`: each channel's Helioviewer image id and the header values that place
+    it;
+  - `objects`: the frame's holes and caps, with outlines;
+  - `outlines`: each convention's region.
+- **Partial state.** The tracker keeps only open tracks in the state; `drain` hands over each
+  frame's changes and forgets closed tracks. Closed tracks are never read again, which was
+  checked line by line.
+- **Transactions.** Each run is one transaction with a revision check, so two writers can't
+  both record.
+- **Checks.** Hourly synthetic frames reloaded from SQLite before every frame equal one
+  in-memory run, through flicker, merge expiry, rejoining, a gap, degraded, unusable and stale
+  frames, and cap absence. An update not recorded is lost cleanly.
+
+**Placing outlines on Helioviewer's images.** Outlines are stored in disk coordinates (x west,
+y north, solar radii). Per channel, the inverse of the training registration maps them onto
+that frame's pixels; the page applies it as an SVG matrix. Drawn on the decoded archive
+JP2s, the outlines and the limb sit where they should, checked by eye:
+- 2024-12-19, an ordinary frame;
+- 2018-04-21, rolled 180°, where the JP2 is upside down and the outlines follow it.
+
+Rolled frames are rare: 50 channel frames on 10 days (around 2018-04-19 to 04-23 among
+them) are rolled about 180°, and about 3,900 others by 0.01–0.5°. Two things are for the user
+to confirm in a browser:
+- whether Helioviewer's rendered `downloadImage` keeps the JP2's geometry (with the page's
+  limb circle);
+- whether it turns rolled frames north-up. The limb circle can't show this; look at
+  2018-04-21, where the holes should lie inside their outlines.
+
+**Service** (`src/solarsight/service/`, `solarsight-service`):
+- **Ingest.** Every hour at :15 a subprocess requests the times after the newest the
+  catalogue has tried: daily at 00:00 while more than 36 h behind (so tracks open in the seed
+  continue across downtime), then hourly. It fetches the 7 channels into a temporary
+  directory, predicts on the CPU, tracks and records. No data → `no_data`; model or tracking
+  error → `error` (not retried); network failure → nothing recorded (retried). A file lock
+  stops two passes overlapping.
+- **API and page.** A read-only JSON API (`/api/status`, `/timeline`, `/runs`,
+  `/runs/{id}`, `/tracks/{id}`) and a vanilla-JS page:
+  - the whole record as a strip, and a slider over a 27-day window;
+  - the Helioviewer image with both conventions' outlines and hole IDs;
+  - a hole's track: birth and death, area per convention over time.
+- **Container** (`deploy/`): python:3.12-slim, CPU PyTorch, SolarSight from the repository's
+  tarball at a ref, a non-root user and a data volume. A seed mounted at `/seed` is copied in
+  on first start.
+- **End to end, offline.** The real model on a CPU against the archive's frame store, from
+  outside the repository: 2 frames tracked in about 5 s including the model load; the hours
+  without a stored frame recorded as `no_data`.
+- **Seed catalogue** (`scripts/build_site_db.py`, 18 min): 5,925 tracked runs and 23
+  unusable ones, 24,191 objects with outlines, 49 MB. Its tables equal the parquet
+  catalogue's, with the tracker reloaded from SQLite before every frame from 2026-01-01, as
+  the service does. API queries on it take 9–83 ms.
+
+**Not checked here:** downloads are blocked on this machine, so live fetching, the Docker
+build and Helioviewer's rendered images are untested. Hourly flicker is unmeasured: the
+model's view is contrast-dependent (§13.2), so hourly frames may split and rejoin holes more
+than daily ones. `solarsight-service replay` measures it on a copy of the seed, before going
+live.
 
 ---
 
@@ -2380,10 +2572,12 @@ From the notes and sessions, in rough order of scientific value:
    - recover the 195 unused 13 UT NSSC masks (about 5% more data).
 8. **The 8-bit floor:** move minimum-year inputs to full-range data, e.g. the JSOC synoptic
    level-1.5 used by the art; or validate the domain shift.
-9. **Tracking** (planned 12-07). The user's idea: each hole gets an ID from the day it was
-   first detected (`CH-YYYYMMDD-NN`) and keeps it for one disk passage. A hole is the union of
-   both outlines, with each convention's area kept per day. Polar holes are tracked and
-   flagged. Measured on the stored daily predictions (2024 unless noted):
+9. **Tracking** (built 12-07, §13.2). Open: separate formation from the model's view per
+   hole (a contrast-matched comparison, or the model's own probability on neighbouring days);
+   link a hole's returns across rotations; an external check against DETACH (Zenodo
+   20461459, masks unverified; the user would download); the `howard` rotation option is
+   implemented but unmeasured. The measurements that shaped the design, on the stored daily
+   predictions (2024 unless noted):
    - **Matching is all-or-nothing.** After rigid rotation, 81% of holes overlap yesterday's at
      a median of 0.91 of the smaller area; the rest overlap nothing. The match rate is flat
      for thresholds 0.1–0.5.
@@ -2397,17 +2591,21 @@ From the notes and sessions, in rough order of scientific value:
      must survive merges.
    - **Dates:** 3,738 of 5,948 sample times fall on the previous UT day, so IDs must use
      `requested_date`.
-   - **Flaws found in `Detection.holes()`:** its 1/max(μ, 0.1) area lets limb slivers pass
-     `min_area`, and its plain lat/lon mean fails for polar caps. The tracker will share a
-     fixed hole definition with it.
+   - **Flaws found in `Detection.holes()`:** its 1/max(μ, 0.1) area let limb slivers pass
+     `min_area`, and its plain lat/lon mean failed for polar caps. Fixed: it now shares the
+     tracker's hole definition.
 
    Earlier ideas (12-01 discussion): video-native segmentation or learned tracking of
    individual holes through time; convex-hull or proximity merging for fragmenting holes.
 10. **A query interface** (12-01 discussion): e.g. "dates when new coronal holes formed in the
    southern hemisphere", built on the daily predictions and tracks.
 11. **The feature atlas and inference app** (original goal 2). The inference API exists
-    (§13.1). Still to do: publish the model file (GitHub release or Hugging Face) and the
-    package (PyPI), test live fetching, and build the atlas and app.
+    (§13.1), and so does the live site (§13.3). Still to do:
+    - publish the model file as release `model-v1`; the URL is already in `MODELS`;
+    - build the container and test live fetching;
+    - run the hourly replay and decide whether hourly flicker needs provisional births;
+    - publish the package (PyPI);
+    - build the atlas.
 12. **Engineering:**
     - cut the CPU cost of a training sample (§9.4), roughly 54 → 20 ms:
       - cache the 512 px normalised inputs, since the lookup table and resize are
@@ -2486,6 +2684,10 @@ Check these before copying numbers from the existing notes into the report.
 | SCSS-only model on 2019 NSSC labels | 0.22–0.60 across 5 seeds (SD 0.007 within 2012–15) |
 | Disputed CH area touching filaments | 25%; flux balance median 0.14 vs 0.41 labelled |
 | Literature inter-method CH agreement | IoU 0.43–0.63 |
+| Coronal-hole tracks, 2010–2026 | 3,342 hole tracks (40% transient), 8 polar caps; full passages seen 11 days (median) |
+| Where holes appear / disappear on the disk | 91% east of the CM / 83% west: mostly the model's view, not formation |
+| Live site seed catalogue | 5,925 tracked runs (23 unusable), 24,191 objects with outlines, 49 MB, built in 18 min; tables equal the parquet catalogue; API queries 9–83 ms |
+| Model file | `solarsight-coronal-holes-v1.pt`, 98.1 MB, SHA-256 7d992b5e…bda9c30 (byte-stable re-export) |
 
 ---
 
@@ -2583,6 +2785,8 @@ Check these before copying numbers from the existing notes into the report.
 | Evaluation, diagnostics, prediction | `src/solarsight/analysis/` |
 | Entry points | `scripts/` (`train.py`, `preprocess_scss_net.py`, `build_*_cache.py`, `daily_inference.py`, `cross_evaluate.py`, `compare_seeds.py`, `diagnose_runs.py`, `check_*.py` incl. `check_temporal_context.py`, `profile_data_loading.py`, `rescale_daily_cache.py`) |
 | Public API, model file export, example | `src/solarsight/inference.py`, `scripts/export_model.py`, `examples/coronal_holes.py`; model files in `~/.cache/solarsight/models/` |
+| Coronal-hole tracking | `src/solarsight/tracking/`, `scripts/track_holes.py`, `scripts/track_report.py`, `tests/test_tracking.py`; archive catalogue and report (review sheets CR 2286–2298, strips, figures) in `outputs/tracks/scss_nssc_heads_s42/` (git-ignored) |
+| Live site | `src/solarsight/service/` (ingest, API, page), `src/solarsight/tracking/database.py` and `outlines.py`, `scripts/build_site_db.py`, `deploy/` (Dockerfile, compose, README), `tests/test_tracking_db.py`, `tests/test_service.py`; seed catalogue `outputs/service/solarsight-seed.sqlite`, model file `outputs/models/` (both git-ignored) |
 | Runs | `runs/<name>/` |
 | Evaluation outputs | `outputs/diagnostics/test/<run>/`, `outputs/cross_eval/`, `outputs/resolution_comparison/`, `outputs/analysis/` |
 | Explainer and diagram | `outputs/unet_explainer/`, `outputs/network/` |

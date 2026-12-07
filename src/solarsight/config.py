@@ -261,3 +261,39 @@ class NsscCacheConfig(_Config):
     splits_dir: Path
     splits: SplitConfig
     max_gap_hours: float = Field(default=12.0, gt=0)  # mask time to frame time
+
+
+class TrackingConfig(_Config):
+    """Rules for following coronal holes from day to day (solarsight.tracking; the reasoning
+    and the measurements behind each default are in notes/ProjectReport.md, coronal-hole
+    tracking)."""
+
+    # What a hole is (tracking.objects)
+    min_area_msh: float = Field(default=500.0, ge=0)  # area at mu >= core_mu
+    core_mu: float = Field(default=0.3, gt=0, lt=1)
+    polar_lat: float = Field(default=70.0, gt=0, le=90)  # a region reaching this is polar
+    cap_lat: float = Field(default=60.0, gt=0, le=90)  # poleward of this joins the cap
+    # Matching (tracking.grid: Carrington cells)
+    grid_step_deg: float = Field(default=0.5, gt=0)
+    rotation: Literal["carrington", "howard"] = "carrington"
+    covisible_mu: float = Field(default=0.2, ge=0, lt=1)  # cells compared: mu above on both days
+    link_fraction: float = Field(default=0.2, gt=0, le=1)  # shared / smaller co-visible area
+    link_min_msh: float = Field(default=50.0, ge=0)
+    # Missed days
+    faint_probability: float = Field(default=0.35, gt=0, lt=1)
+    faint_fraction: float = Field(default=0.5, gt=0, le=1)
+    well_in_view: float = Field(default=0.7, gt=0, le=1)  # share of the outline at core_mu
+    max_misses: int = Field(default=2, ge=1)  # well-in-view misses that end a track
+    max_unseen: int = Field(default=5, ge=1)  # observed days without it (faint included)
+    max_gap_days: int = Field(default=7, ge=1)  # a longer data gap ends every hole track
+    max_merge_days: int = Field(default=5, ge=1)  # merged longer: the smaller ones end
+    rejoin_days: int = Field(default=3, ge=0)  # a split piece rejoining sooner: not a hole
+    cap_absent_days: int = Field(default=54, ge=1)  # pole-facing days without a cap
+    # Birth and death
+    rotated_in_fraction: float = Field(default=0.5, gt=0, le=1)  # of the outline at mu < 0.2
+    emerged_fraction: float = Field(default=0.7, gt=0, le=1)  # of the outline in view at core_mu
+    abrupt_ratio: float = Field(default=3.0, gt=1)  # last area over the track's smallest
+    transient_observations: int = Field(default=3, ge=1)
+    # Day quality (channels used out of 7)
+    min_channels: int = Field(default=4, ge=1)  # fewer, or no 193 Å: degraded
+    usable_channels: int = Field(default=2, ge=1)  # fewer: the day is skipped

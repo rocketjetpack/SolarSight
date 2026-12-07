@@ -35,8 +35,10 @@ FEATURES = ["coronal_hole", "coronal_hole_nssc"]
 def test_import_is_lazy():
     """`import solarsight` doesn't load torch; the API names load on first use."""
     code = ("import sys, solarsight; assert 'torch' not in sys.modules; "
+            "assert solarsight.track.__module__ == 'solarsight.tracking'; "
+            "assert 'torch' not in sys.modules; "  # tracking needs torch only to detect
             "assert solarsight.detect.__module__ == 'solarsight.inference'; "
-            "assert 'detect' in dir(solarsight)")
+            "assert {'detect', 'track', 'Tracks'} <= set(dir(solarsight))")
     subprocess.run([sys.executable, "-c", code], check=True)
 
 
@@ -140,18 +142,23 @@ def test_detection_measures_a_known_cap(tmp_path):
     size = 512
     big, small = cap(size, 30.0), cap(size, 10.0, shift_px=20)
     det = detection(np.stack([big, small]))
+    det.__dict__["l0_deg"] = 100.0
     holes = det.holes(min_area=0)
-    assert len(holes) == 2
-    first = holes[holes.feature == "coronal_hole"].iloc[0]
+    assert len(holes) == 1  # the small outline lies inside the big one: one hole
+    hole = holes.iloc[0]
     expected = 1e6 * (1 - np.cos(np.radians(30)))  # cap area / hemisphere, in MSH
-    assert first.area_msh == pytest.approx(expected, rel=0.01)
-    assert abs(first.lat) < 0.1 and abs(first.lon) < 0.1
-    assert first.mean_probability == pytest.approx(1.0)
-    second = holes[holes.feature == "coronal_hole_nssc"].iloc[0]
-    assert second.lon > 0  # shifted west
+    assert hole.kind == "hole" and not hole.attached_to_cap
+    assert hole.area_msh == pytest.approx(expected, rel=0.01)
+    assert hole.area_coronal_hole == pytest.approx(expected, rel=0.01)
+    assert hole.area_coronal_hole_nssc == pytest.approx(1e6 * (1 - np.cos(np.radians(10))),
+                                                        rel=0.03)
+    assert abs(hole.lat) < 0.1 and abs(hole.lon) < 0.1
+    assert hole.carrington_lon == pytest.approx(100.0, abs=0.1)
+    assert hole.mean_probability == pytest.approx(1.0)
+    assert hole.overlap == pytest.approx(det.overlap)
     assert det.overlap == pytest.approx(small.sum() / big.sum(), rel=1e-6)
     summary = det.summary(min_area=0)
-    assert summary.loc["coronal_hole", "holes"] == 1
+    assert summary["holes"].tolist() == [1, 1]
     assert summary.loc["coronal_hole", "disk_fraction"] == pytest.approx(0.25, rel=0.01)
     assert det.holes(min_area=expected * 2).empty
     assert "1/2 channels" in repr(det) and "1 hole," in repr(det)
@@ -163,6 +170,7 @@ def test_detection_measures_a_known_cap(tmp_path):
 
 def test_detection_without_holes():
     det = detection(np.zeros((2, 64, 64), np.float32))
+    det.__dict__["l0_deg"] = 0.0
     assert det.holes().empty and np.isnan(det.overlap)
     assert det.summary()["holes"].tolist() == [0, 0]
 
