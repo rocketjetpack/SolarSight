@@ -85,16 +85,19 @@ def load_annotations(root: Path) -> list[SolarAnnotation]:
 _WORKER: dict = {}
 
 
-def _init_worker(images_path: str, store_root: str, cache_size: int) -> None:
+def _init_worker(images_path: str, store_root: str, cache_size: int,
+                 check_inversion: bool = True) -> None:
     _WORKER["images"] = np.load(images_path, mmap_mode="r+")
     _WORKER["store"] = FrameStore(store_root)
     _WORKER["size"] = cache_size
+    _WORKER["check_inversion"] = check_inversion
 
 
 def _process_frame(task: tuple[int, int, int, str]) -> tuple[dict, np.ndarray]:
     sample_index, channel_index, wavelength, frame_path = task
     frame = load_registered_frame(
-        _WORKER["store"], frame_path, _WORKER["size"], check_sha256=True, check_inversion=True
+        _WORKER["store"], frame_path, _WORKER["size"], check_sha256=True,
+        check_inversion=_WORKER["check_inversion"],
     )
     _WORKER["images"][sample_index, channel_index] = frame.image
     header, keywords = frame.header, frame.keywords
@@ -118,7 +121,8 @@ def _process_frame(task: tuple[int, int, int, str]) -> tuple[dict, np.ndarray]:
         "r_sun": header.r_sun_pixels,
         "decode_level": frame.decode_level,
         "sha256_ok": frame.sha256_ok,
-        "inversion_ratio": frame.inversion_ratio,
+        "inversion_ratio": (float("nan") if frame.inversion_ratio is None
+                            else frame.inversion_ratio),  # NaN: not checked
         **scaling_columns(frame.scaling),
         "flags_static": ";".join(qc.keyword_flags(keywords)
                                  + (["unknown_byte_scaling"] if frame.scaling_error else [])),

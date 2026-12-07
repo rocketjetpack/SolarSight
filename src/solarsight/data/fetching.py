@@ -1,5 +1,5 @@
-"""Plumbing shared by the Helioviewer frame fetchers (scss_net_images, daily_frames,
-label_frames) and the scripts that read their manifests.
+"""Plumbing shared by the Helioviewer frame fetchers (scss_net_images, daily_frames)
+and the scripts that read their manifests.
 
 - ``load_latest``: the latest record per key of an append-only JSON Lines manifest.
 - ``drop_incomplete_final_line`` / ``run_lock``: manifest repair and the one-run-at-a-time lock.
@@ -93,13 +93,6 @@ def load_latest(
     return latest
 
 
-def stored_records(path: str | Path, key: str = "file_name") -> dict[Any, dict]:
-    """Lines of a plain-JSON manifest with status "stored", the latest per ``record[key]``
-    (e.g. data/manifests/magfilo_gong.jsonl from scripts/fetch_magfilo_images.py)."""
-    return load_latest(path, None, lambda r: r[key], keep=lambda r: r["status"] == "stored",
-                       stacklevel=3)
-
-
 def drop_incomplete_final_line(path: Path) -> None:
     """Truncate a partial final line so the next append starts on a new line."""
     if not path.exists():
@@ -128,7 +121,7 @@ def run_lock(lock_path: Path) -> Iterator[None]:
 
 
 def is_complete(previous, store: FrameStore, retry_failed: bool) -> bool:
-    """True if a task's latest manifest record (Annotation/Daily/LabelFrameRecord) needs no
+    """True if a task's latest manifest record (Annotation/DailyFrameRecord) needs no
     more work: its frame is still stored with the recorded checksum, or it failed for lack
     of a frame near the requested time (not transient) and ``retry_failed`` is off."""
     if previous is None:
@@ -307,4 +300,4 @@ def run_fetches(
 
 __all__ = ["CONFLICT_MESSAGE", "MAX_CONSECUTIVE_FAILURES", "OFFSET_MESSAGE", "FrameFetch",
            "RunAborted", "SweepStats", "drop_incomplete_final_line", "fetch_frame",
-           "is_complete", "load_latest", "run_fetches", "run_lock", "stored_records"]
+           "is_complete", "load_latest", "run_fetches", "run_lock"]

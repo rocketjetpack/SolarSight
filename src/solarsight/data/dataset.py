@@ -12,8 +12,8 @@ Each item is a dict:
                channel dropout), 0 where it is missing or dropped.
              Pixels beyond ``input_max_radius`` and missing or dropped channels
              hold ``fill_value``.
-- target     (F, H, W) float32: one mask per feature (coronal_hole, active_region,
-             filament). For features with several annotators (label_votes.json), the
+- target     (F, H, W) float32: one mask per feature (coronal_hole, active_region).
+             For features with several annotators (label_votes.json), the
              fraction of annotators marking each pixel by default (``annotator_votes``).
 - loss_mask  (F, H, W) float32: 1 where the loss applies. A feature without a
              label in this sample is masked out entirely; pixels beyond

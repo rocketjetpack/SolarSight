@@ -1,15 +1,16 @@
 """Latitude profiles for C (the magnetic cycle): per day and latitude bin, the share of the
-visible surface that a model calls coronal hole, active region or filament.
+visible surface that the model calls coronal hole or active region.
 
 Rule: within 70 deg of the central meridian, each pixel weighted by its true area (1/mu), the
-share of each latitude bin's area above the model's threshold. Each model is read on its own
-grid (CH/AR U-Net at 512, filament ensemble at 1024). Model predictions, not labels.
+share of each latitude bin's area above the model's threshold, on the model's own grid (the
+CH/AR U-Net at 512 px). Model predictions, not labels. (A filament layer, from the filament
+ensemble at 1024 px, was removed with that model on 2026-12-06: git history at 640dbc0.)
 
-Output: outputs/art/cycles/profiles_<filament>_<bin>deg.npz with one (days, bins) array per
+Output: outputs/art/cycles/profiles_<model>_<bin>deg.npz with one (days, bins) array per
 feature (NaN where a bin has no visible area), the bin edges, sample ids, times and the
 thresholds. Geometry is cached per B0 (rounded to 0.1 deg); frames run in parallel.
 
-Run (repo root): .venv/bin/python art/cycles/profiles.py [filament_predictions] [bin_deg]
+Run (repo root): .venv/bin/python art/cycles/profiles.py [bin_deg]
 """
 
 import json
@@ -25,10 +26,10 @@ from sunpy.coordinates import sun
 from solarsight.preprocessing.geometry import canonical_center, canonical_radius
 
 CACHE = Path("data/processed/daily_v1")
-FIL = sys.argv[1] if len(sys.argv) > 1 else "filament_1024_ensemble"
-BIN = float(sys.argv[2]) if len(sys.argv) > 2 else 0.5
+BIN = float(sys.argv[1]) if len(sys.argv) > 1 else 0.5
 CHS = "unet_7ch_scratch"
-OUT = Path("outputs/art/cycles") / f"profiles_{FIL}_{BIN:g}deg.npz"
+FEATURES = ("coronal_hole", "active_region")  # the model's output channels, in order
+OUT = Path("outputs/art/cycles") / f"profiles_{CHS}_{BIN:g}deg.npz"
 EDGES = np.arange(-90, 90 + BIN / 2, BIN)
 NB = len(EDGES) - 1
 
@@ -54,13 +55,10 @@ def geometry(size: int, b0_tenths: int):
 def shares(args):
     i, b0_tenths, thr = args
     chs = np.load(CACHE / f"predictions_{CHS}.npy", mmap_mode="r")
-    fil = np.load(CACHE / f"predictions_{FIL}.npy", mmap_mode="r")
+    flat, idx, w, area = geometry(chs.shape[-1], b0_tenths)
     out = {}
-    for name, array, channel in (("coronal_hole", chs, 0), ("active_region", chs, 1),
-                                 ("filament", fil, 0)):
-        size = array.shape[-1]
-        flat, idx, w, area = geometry(size, b0_tenths)
-        on = np.asarray(array[i, channel]).ravel()[flat] >= thr[name] * 255
+    for channel, name in enumerate(FEATURES):
+        on = np.asarray(chs[i, channel]).ravel()[flat] >= thr[name] * 255
         hit = np.bincount(idx, weights=w * on, minlength=NB)
         out[name] = np.where(area > 0, hit / np.maximum(area, 1e-9), np.nan).astype(np.float32)
     return i, out
@@ -69,15 +67,12 @@ def shares(args):
 if __name__ == "__main__":
     samples = pd.read_parquet(CACHE / "samples.parquet")
     meta_c = json.loads((CACHE / f"predictions_{CHS}.json").read_text())
-    meta_f = json.loads((CACHE / f"predictions_{FIL}.json").read_text())
-    for meta in (meta_c, meta_f):
-        if meta["sample_ids"] != samples.sample_id.tolist():
-            raise ValueError(f"{meta['run']}: sample order differs from the cache")
-    thr = {**meta_c["thresholds"], **meta_f["thresholds"]}
+    if meta_c["sample_ids"] != samples.sample_id.tolist():
+        raise ValueError(f"{meta_c['run']}: sample order differs from the cache")
+    thr = meta_c["thresholds"]
     b0 = [int(round(float(sun.B0(pd.Timestamp(t).to_pydatetime()).to_value("deg")) * 10))
           for t in samples.time]
-    prof = {k: np.full((len(samples), NB), np.nan, np.float32)
-            for k in ("coronal_hole", "active_region", "filament")}
+    prof = {k: np.full((len(samples), NB), np.nan, np.float32) for k in FEATURES}
     with Pool(16) as pool:
         for n, (i, out) in enumerate(pool.imap_unordered(
                 shares, [(i, b0[i], thr) for i in range(len(samples))], chunksize=32)):
@@ -89,6 +84,5 @@ if __name__ == "__main__":
     np.savez_compressed(OUT, **prof, edges=EDGES,
                         sample_ids=np.array(samples.sample_id.tolist(), dtype=str),
                         times=np.array(samples.time.astype(str).tolist(), dtype=str),
-                        thresholds=json.dumps(thr), runs=json.dumps(
-                            {"chs": meta_c["run"], "filament": meta_f["run"]}))
+                        thresholds=json.dumps(thr), runs=json.dumps({"chs": meta_c["run"]}))
     print(OUT)

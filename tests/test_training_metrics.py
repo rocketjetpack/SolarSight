@@ -89,29 +89,29 @@ def test_soft_targets_count_where_at_least_half_the_annotators_agree():
     target[0, 0, 30:40, 30:40] = 1 / 3  # one of three: not labelled
     probabilities = torch.zeros_like(target)
     probabilities[0, 0, 10:20, 10:20] = 0.9
-    metrics = SegmentationMetrics(["filament"], [0.5])
+    metrics = SegmentationMetrics(["thin_feature"], [0.5])
     metrics.update(probabilities, target, torch.ones_like(target), ["s0"])
-    assert metrics.summary(0.5)["filament"]["iou"] == pytest.approx(1.0)
+    assert metrics.summary(0.5)["thin_feature"]["iou"] == pytest.approx(1.0)
 
 
 def test_relaxed_metrics_forgive_a_one_pixel_shift():
     target = torch.zeros(1, 1, SIZE, SIZE)
-    target[0, 0, 20:22, 10:50] = 1  # a thin filament, 2 px wide
+    target[0, 0, 20:22, 10:50] = 1  # a thin feature, 2 px wide
     probabilities = torch.zeros_like(target)
     probabilities[0, 0, 21:23, 10:50] = 0.9  # shifted down by one pixel
     probabilities[0, 0, 40:42, 10:20] = 0.9  # and a false detection far away
-    metrics = SegmentationMetrics(["filament"], [0.5, 0.95], relaxed_tolerance_px=1)
+    metrics = SegmentationMetrics(["thin_feature"], [0.5, 0.95], relaxed_tolerance_px=1)
     metrics.update(probabilities, target, torch.ones_like(target), ["s0"])
-    assert metrics.summary(0.95)["filament"]["relaxed_recall"] == 0.0  # nothing predicted
-    s = metrics.summary(0.5)["filament"]
+    assert metrics.summary(0.95)["thin_feature"]["relaxed_recall"] == 0.0  # nothing predicted
+    s = metrics.summary(0.5)["thin_feature"]
     assert s["iou"] == pytest.approx(40 / (80 + 80 + 20 - 40))  # raw IoU punishes the shift
     assert s["relaxed_recall"] == pytest.approx(1.0)
     assert s["relaxed_precision"] == pytest.approx(80 / 100)
     assert s["relaxed_f1"] == pytest.approx(2 * 0.8 / 1.8)
-    assert metrics.best_thresholds(key="relaxed_f1") == {"filament": 0.5}
-    plain = SegmentationMetrics(["filament"], [0.5])
+    assert metrics.best_thresholds(key="relaxed_f1") == {"thin_feature": 0.5}
+    plain = SegmentationMetrics(["thin_feature"], [0.5])
     plain.update(probabilities, target, torch.ones_like(target), ["s0"])
-    assert "relaxed_f1" not in plain.summary(0.5)["filament"]
+    assert "relaxed_f1" not in plain.summary(0.5)["thin_feature"]
 
 
 def test_relaxed_selection_needs_a_tolerance():
@@ -127,10 +127,10 @@ def test_each_feature_can_be_selected_on_its_own_metric():
     from solarsight.config import TrainConfig
 
     with pytest.raises(ValueError):
-        TrainConfig(selection_metric={"filament": "relaxed_f1"})
-    config = TrainConfig(selection_metric={"filament": "relaxed_f1"}, relaxed_tolerance_px=1)
-    assert config.selection_keys(["coronal_hole", "filament"]) == {
-        "coronal_hole": "iou", "filament": "relaxed_f1"}
+        TrainConfig(selection_metric={"thin_feature": "relaxed_f1"})
+    config = TrainConfig(selection_metric={"thin_feature": "relaxed_f1"}, relaxed_tolerance_px=1)
+    assert config.selection_keys(["coronal_hole", "thin_feature"]) == {
+        "coronal_hole": "iou", "thin_feature": "relaxed_f1"}
     assert config.selection_name == "score" and TrainConfig().selection_name == "iou"
 
     # Both features: label rows 20-21; row 21 at 0.8, row 22 at 0.6. At 0.5 the prediction is
@@ -140,16 +140,16 @@ def test_each_feature_can_be_selected_on_its_own_metric():
     probabilities = torch.zeros_like(target)
     probabilities[0, :, 21, 10:50] = 0.8
     probabilities[0, :, 22, 10:50] = 0.6
-    metrics = SegmentationMetrics(["coronal_hole", "filament"], [0.5, 0.7],
+    metrics = SegmentationMetrics(["coronal_hole", "thin_feature"], [0.5, 0.7],
                                   relaxed_tolerance_px=1)
     metrics.update(probabilities, target, torch.ones_like(target), ["s0"])
     keys = config.selection_keys(metrics.features)
     s = metrics.summary(0.5)
     assert s["coronal_hole"]["iou"] == pytest.approx(1 / 3)
-    assert s["filament"]["relaxed_f1"] == pytest.approx(1.0)
+    assert s["thin_feature"]["relaxed_f1"] == pytest.approx(1.0)
     assert balanced_metric(metrics, {"only": ["s0"]}, 0.5, key=keys) == pytest.approx(2 / 3)
     # IoU prefers 0.7; tolerant F1 ties, and the first (lowest) threshold wins the tie.
-    assert metrics.best_thresholds(key=keys) == {"coronal_hole": 0.7, "filament": 0.5}
+    assert metrics.best_thresholds(key=keys) == {"coronal_hole": 0.7, "thin_feature": 0.5}
 
 
 @pytest.mark.parametrize("tolerance", [None, 1])

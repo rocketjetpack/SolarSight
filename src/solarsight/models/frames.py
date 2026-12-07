@@ -5,9 +5,6 @@ Pydantic models for stored solar image frames and their links to annotations.
 - AnnotationFrameRecord: one line of an annotation manifest, recording the
   outcome of obtaining the frame for one (annotation, wavelength) pair.
 - DailyFrameRecord: one line of a daily-sweep manifest (one requested date, one wavelength).
-- LabelFrameRecord: one line of a label-pairing manifest: an AIA frame fetched because an
-  external label set (e.g. MAGFiLO filaments on GONG H-alpha) has a labelled observation at
-  that time; records the label dataset, feature, file, time and purpose.
 """
 
 from typing import Literal
@@ -124,56 +121,6 @@ class DailyFrameRecord(SolarSightModel):
     sha256: str | None = Field(default=None, pattern=SHA256_PATTERN)
     date_obs: AwareDatetime | None = None
     time_offset_seconds: float | None = None
-
-    error_endpoint: str | None = None
-    error_type: FrameErrorType | None = None
-    error_message: str | None = None
-    status_code: int | None = None
-
-    recorded_at: AwareDatetime
-
-    @model_validator(mode="after")
-    def validate_status(self):
-        error_fields = (self.error_endpoint, self.error_type, self.error_message, self.status_code)
-        if self.status == "stored":
-            if None in (self.frame, self.sha256, self.date_obs, self.time_offset_seconds):
-                raise ValueError(
-                    "Stored records need frame, sha256, date_obs and time_offset_seconds"
-                )
-            if any(value is not None for value in error_fields):
-                raise ValueError("Stored records cannot carry error fields")
-        elif self.error_type is None or not self.error_message:
-            raise ValueError("Failed records need error_type and error_message")
-        return self
-
-
-class LabelFrameRecord(SolarSightModel):
-    """An AIA frame fetched to pair with an external label set (one manifest line).
-
-    Records why the frame exists: which label dataset and feature it serves, which labelled
-    observation it pairs with (file and time, on which instrument), and the purpose. The
-    frame itself is the Helioviewer frame nearest ``label_time`` for ``wavelength``.
-    Manifests are append-only; the latest record for (label_dataset, label_file,
-    wavelength) is authoritative.
-    """
-
-    model_config = ConfigDict(frozen=True)
-
-    schema_version: Literal["1.0"] = "1.0"
-    label_dataset: str = Field(min_length=1)  # e.g. "MAGFiLO"
-    label_feature: str = Field(min_length=1)  # e.g. "filament"
-    label_instrument: str = Field(min_length=1)  # instrument the labels were drawn on
-    label_file: str = Field(min_length=1)  # the labelled observation (source file name)
-    label_time: AwareDatetime  # observation time of the labelled image
-    purpose: str = Field(min_length=1)
-    wavelength: PositiveInt
-    source_id: PositiveInt
-    status: Literal["stored", "failed"]
-
-    frame: str | None = None
-    sha256: str | None = Field(default=None, pattern=SHA256_PATTERN)
-    date_obs: AwareDatetime | None = None
-    time_offset_seconds: float | None = None  # AIA DATE-OBS minus label_time
 
     error_endpoint: str | None = None
     error_type: FrameErrorType | None = None

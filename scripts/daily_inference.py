@@ -6,11 +6,11 @@ These are the model's predictions on unlabelled dates, not labels.
 
 With several --run (same features and image size), the stored probability is the mean of the
 runs' probabilities (one pass, all models per batch) and the threshold is the mean of their
-chosen thresholds, as in scripts/check_filament_*.py; --name is then required.
+chosen thresholds; --name is then required.
 
     python scripts/daily_inference.py --run runs/unet_7ch_scratch
-    python scripts/daily_inference.py --name filament_1024_ensemble --run \\
-        runs/filament_unet_scratch_1024 runs/filament_1024_lr5e4_s43 runs/filament_1024_lr5e4_s44
+    python scripts/daily_inference.py --name scss_nssc_heads_ensemble --run \\
+        runs/scss_nssc_heads_s42 runs/scss_nssc_heads_s43 runs/scss_nssc_heads_s44
 """
 
 import argparse
@@ -40,8 +40,8 @@ run = runs[0]
 features = list(run.data_config.features)
 model, thresholds = ensemble(runs)
 # Inference needs no labels: build the dataset with a feature the cache knows (the daily cache
-# has no filament column), and without label-region masks; the model's outputs keep the run's
-# own feature names.
+# may lack some of the run's label columns), and without label-region masks; the model's
+# outputs keep the run's own feature names.
 import pandas as pd  # noqa: E402
 
 known = set(pd.read_parquet(args.cache / "samples.parquet").columns)

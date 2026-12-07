@@ -5,6 +5,12 @@
 
 SolarSight currently uses SCSS-Net human annotations for coronal holes (CH; SDO/AIA 193 Å) and active regions (AR; SDO/AIA 171 Å). The candidates below could expand the project to additional feature classes, magnetic-context labels, and multi-wavelength observations.
 
+> **Status 2026-12-06:** MAGFiLO (§1.1) was ingested and a filament model trained on it, to
+> see whether filaments would reduce false coronal-hole detections on filament channels. They
+> did not (joint SCSS-Net + NSSC training had already removed most of them), so the filament
+> work was removed; its code and run records are in git history at 640dbc0
+> (`notes/ProjectReport.md` §12.2, §17).
+
 ## Executive summary
 
 The most promising candidates to investigate first are:

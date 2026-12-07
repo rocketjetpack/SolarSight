@@ -1,7 +1,8 @@
 """Fetch the SDO/HMI line-of-sight magnetogram nearest each SCSS-Net frame.
 
-Purpose: the magnetic test of the coronal-hole model's disputed detections
-(scripts/check_disputed_ch_magnetic.py). Coronal holes sit on one dominant magnetic polarity;
+Purpose: magnetic context for the coronal-hole model's disputed detections (the magnetic test
+of ProjectReport §12.2, scripts/check_disputed_ch_magnetic.py, in git history at 640dbc0), and a
+candidate HMI input. Coronal holes sit on one dominant magnetic polarity;
 filament channels lie along polarity inversion lines and are balanced (Lowder et al. 2014,
 ApJ 783, 142). The magnetograms say which of the two each dark region is.
 

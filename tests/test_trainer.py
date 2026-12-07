@@ -147,9 +147,9 @@ def test_a_run_with_per_output_losses_and_equal_weighting(workspace, tmp_path):
     saved = yaml.safe_load((run / "config.yaml").read_text())["train"]
     assert saved["region_loss"] == region and saved["loss_weighting"] == "outputs"
 
-    with pytest.raises(ValueError, match="filament"):
+    with pytest.raises(ValueError, match="sunspot"):
         train("bad", data, model, train_config.model_copy(
-            update={"region_loss": {"filament": "cldice"}}), run_final_evaluation=False)
+            update={"region_loss": {"sunspot": "cldice"}}), run_final_evaluation=False)
 
 
 def test_plateau_stopper_smooths_and_stops_only_on_a_real_plateau():

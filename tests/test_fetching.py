@@ -16,7 +16,6 @@ from solarsight.data.fetching import (
     SweepStats,
     load_latest,
     run_fetches,
-    stored_records,
 )
 from solarsight.data.frame_store import FrameStore
 from solarsight.data.scss_net_images import load_manifest
@@ -61,16 +60,6 @@ def test_load_latest_skips_a_torn_final_line_but_not_a_malformed_earlier_one(tmp
     path.write_text("not json\n" + stored(1).model_dump_json() + "\n")
     with pytest.raises(ValueError, match=r"m.jsonl:1: invalid manifest record"):
         load_latest(path, DailyFrameRecord, lambda r: r.requested_date)
-
-
-def test_stored_records_takes_the_latest_stored_line_per_file(tmp_path):
-    path = tmp_path / "gong.jsonl"
-    rows = [{"file_name": "a", "status": "stored", "jpg": "1"},
-            {"file_name": "a", "status": "failed"},
-            {"file_name": "b", "status": "failed"},
-            {"file_name": "a", "status": "stored", "jpg": "2"}]
-    path.write_text("\n".join(json.dumps(r) for r in rows) + "\n")
-    assert {k: r["jpg"] for k, r in stored_records(path).items()} == {"a": "2"}
 
 
 # --- run_fetches ---------------------------------------------------------------------

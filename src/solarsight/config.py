@@ -132,15 +132,14 @@ class DataConfig(_Config):
     use_wavelengths: list[int] | None = None
     channel_dropout: float = Field(default=0.3, ge=0, lt=1)
     exclude_flagged_labels: bool = False
-    # Features labelled by several annotators (label_votes.json in the cache, e.g. MAGFiLO
-    # filaments): "mean" -> soft target = fraction of annotators marking the pixel;
+    # Features labelled by several annotators (label_votes.json in the cache): "mean" -> soft
+    # target = fraction of annotators marking the pixel;
     # "majority" -> 1 where at least half do; "union" -> any annotator (labels.json).
     # Features without votes always use labels.json.
     annotator_votes: Literal["mean", "majority", "union"] = "mean"
     # Features whose annotators were told to ignore the limb: loss and metrics are restricted
-    # to pixels within this heliographic longitude of the central meridian (degrees). MAGFiLO
-    # annotators ignored filaments "roughly beyond +-70 deg from the central meridian"
-    # (Ahmadzadeh et al. 2024, Sci. Data 11, 1031), so {filament: 70}.
+    # to pixels within this heliographic longitude of the central meridian (degrees), e.g.
+    # {feature: 70}.
     label_max_cmd_deg: dict[str, float] = {}
     augmentation: AugmentationConfig = AugmentationConfig()
 
@@ -203,18 +202,18 @@ class TrainConfig(_Config):
     # mean over features of the per-image IoU, or of the per-image tolerant F1 (needs
     # relaxed_tolerance_px). A mapping {feature: metric} scores each output by its own metric
     # (unlisted features: iou), for a model with outputs judged differently, e.g. tolerant F1
-    # for filaments and IoU for coronal holes.
+    # for a thin feature and IoU for coronal holes.
     selection_metric: SelectionMetric | dict[str, SelectionMetric] = "iou"
     # Loss = BCE + a region term (solarsight.training.losses.segmentation_loss). How a
     # multi-output model's outputs share it: "pixels" weighs each output by its share of the
-    # labels (the general model: NSSC CH 66%, filament 15%, SCSS CH 10%, AR 9%); "outputs"
+    # labels (in SCSS+NSSC training, the NSSC output carries most of the loss); "outputs"
     # weighs them equally.
     loss_weighting: LossWeighting = "pixels"
     # Region term per output (unlisted outputs: dice, the DML1 Dice loss). tolerant_dice:
     # Dice in which predicted and labelled pixels within loss_tolerance_px of each other
     # overlap; cldice: (1 - cldice_weight) x Dice + cldice_weight x clDice (Shit et al. 2021),
-    # with cldice_iterations soft erosions (at least the widest structure's half-width; MAGFiLO
-    # filaments at 512 px: median 2 px, 99th percentile 4.1, max 6).
+    # with cldice_iterations soft erosions (at least the widest structure's half-width in
+    # pixels).
     region_loss: dict[str, RegionLoss] = {}
     loss_tolerance_px: int = Field(default=1, ge=1)
     cldice_iterations: int = Field(default=5, ge=1)
@@ -248,24 +247,6 @@ class TrainConfig(_Config):
         "171_193_211": [171, 193, 211],
         "without_94_335": [131, 171, 193, 211, 304],
     }
-
-
-class FilamentCacheConfig(_Config):
-    """A cache of MAGFiLO filament labels on AIA frames, in the training-cache layout
-    (preprocessing.filament_cache)."""
-
-    name: str = Field(min_length=1)
-    annotations: Path  # FilamentObservation JSONs (scripts/convert_magfilo.py)
-    label_manifest: Path  # LabelFrameRecord manifest (scripts/fetch_magfilo_aia.py)
-    train_cache: Path  # normalisation constants are copied from here, never refitted
-    preprocess_config: Path  # QC rules, frame store and wavelengths (configs/preprocess.yaml)
-    output_root: Path
-    splits_dir: Path
-    splits: SplitConfig
-    # Frames where every annotator drew nothing: "negative" -> labelled with no filaments
-    # (an empty target); "exclude" -> no usable label. Near solar minimum these are mostly
-    # genuinely quiet disks, often with all three annotators agreeing on nothing.
-    empty_frames: Literal["negative", "exclude"] = "negative"
 
 
 class NsscCacheConfig(_Config):

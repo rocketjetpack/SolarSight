@@ -1,9 +1,11 @@
 # Rotation: runbook
 
-The long film: cycle 25 maximum (2024-2025) as a 16:9 triptych (active regions on 171 Å,
-coronal holes on 193 Å, filaments on 304 Å) at 2 rotations per film minute, with the models'
-outlines carried across the disks, the unrolled Sun (193 Å) in the top band and captions
-below. Concept, decisions and iterations: `brief.md`, `journal.md`.
+The long film: cycle 25 maximum (2024-2025) as 16:9 with two panels (active regions on
+171 Å, coronal holes on 193 Å) at 2 rotations per film minute, with the models' outlines
+carried across the disks, the unrolled Sun (193 Å) in the top band and captions below.
+Concept, decisions and iterations: `brief.md`, `journal.md`. Until 2026-12-06 it was a
+triptych with filaments on 304 Å; the filament model was removed then (git history at
+640dbc0), and renders made before that still show three panels.
 
 Run everything from the repository root with `.venv/bin/python`. Each render is a Studio run in
 `outputs/art/rotation/<run-id>/` holding `run.json` (parameters, git state, ledger),
@@ -15,12 +17,12 @@ with it).
 | Step | Command | Makes | Time / size |
 |---|---|---|---|
 | 1. Daily sweep (Helioviewer, all 7 channels, ~00 UT) | `scripts/fetch_daily_frames.py`, `scripts/build_daily_cache.py` | `data/processed/daily_v1` | days; ~50 GB raw |
-| 2. Daily model predictions | `scripts/daily_inference.py --run runs/unet_7ch_scratch`; `scripts/daily_inference.py --name filament_1024_ensemble --run runs/filament_unet_scratch_1024 runs/filament_1024_lr5e4_s43 runs/filament_1024_lr5e4_s44` | `daily_v1/predictions_*.npy` | minutes on the GPU |
-| 3. Synoptic stacks (JSOC, 4 frames per film frame, averaged; raw deleted per month) | `art/rotation/stack.py --start 2024-01 --end 2026-01 --fps 30 --rot 30` | `data/processed/rotation/30fps-30s/<wl>/<YYYY-MM>.npy` | ~12 min/month; ~6 GB/month |
+| 2. Daily model predictions | `scripts/daily_inference.py --run runs/unet_7ch_scratch` | `daily_v1/predictions_*.npy` | minutes on the GPU |
+| 3. Synoptic stacks (JSOC, 4 frames per film frame, averaged; raw deleted per month; 171 and 193 Å) | `art/rotation/stack.py --start 2024-01 --end 2026-01 --fps 30 --rot 30` | `data/processed/rotation/30fps-30s/<wl>/<YYYY-MM>.npy` | ~12 min/month; ~6 GB/month |
 | 4. Outline fields | built on first use by `film.py` (or `outlines.load(..., field_cache=)`) | `data/processed/rotation/fields/<sample>.npy` | ~4 min; 18 GB |
-| 5. Film | `art/rotation/film.py --start 2024-01-01 --end 2026-01-01 --name cycle25` (`--detail '171=0.3,193=0.3,304=0.2'` for the local-detail option; `--tones-from <run>/run.json` to keep an earlier run's tones, e.g. after repairing a stack, so its segments are reused) | run dir: `<name>.mp4` (4K), `<name>-1080p.mp4`; segments in `outputs/art/rotation/segments/` | ~2.3 h |
+| 5. Film | `art/rotation/film.py --start 2024-01-01 --end 2026-01-01 --name cycle25` (`--detail '171=0.3,193=0.3'` for the local-detail option; `--tones-from <run>/run.json` to keep an earlier run's tones, e.g. after repairing a stack, so its segments are reused) | run dir: `<name>.mp4` (4K), `<name>-1080p.mp4`; segments in `outputs/art/rotation/segments/` | ~2.3 h |
 
-Short film (~108 s, 4K): `art/rotation/reel.py --tones-from <cycle25 run>/run.json` (`--stills` renders one frame per beat first); needs the stacks, the outline fields, the 4096 shard store for the single-Sun span, and for the filament section the MAGFiLO records, the GONG JPEGs (`data/raw/gong/magfilo/`) and the `magfilo_v1` cache.
+Short film (~83 s, 4K): `art/rotation/reel.py --tones-from <cycle25 run>/run.json` (`--stills` renders one frame per beat first); needs the stacks, the outline fields and the 4096 shard store for the single-Sun span.
 
 Optional:
 - `art/rotation/mock_styles.py [time]`: one frame of each presentation style (the film's own
@@ -51,7 +53,7 @@ checked before it lands. Sources: `solarsight.data.aia_synoptic` (JSOC synoptic 
 | File | Role |
 |---|---|
 | `stack.py` | fetch and compose month stacks (`frames.compose`), delete raw |
-| `film.py` | render the 16:9 triptych film (tape for the unrolled band, segments, joins, 1080p copy); `film.setup(start, end, ...)` prepares a frame's data for other scripts (reel, mock_styles) |
+| `film.py` | render the 16:9 two-panel film (tape for the unrolled band, segments, joins, 1080p copy); `film.setup(start, end, ...)` prepares a frame's data for other scripts (reel, mock_styles) |
 | `look.py` | tone (shoulder, optional detail), outlines' strokes, probability glow and contour, captions, date, unrolled band |
 | `outlines.py` | the models' daily outlines as signed-distance fields, carried by rotation |
 | `derotate.py` | differential rotation (Howard 1990) of disk coordinates (`view`/`carry`: one grid, many sources) |
@@ -60,7 +62,7 @@ checked before it lands. Sources: `solarsight.data.aia_synoptic` (JSOC synoptic 
 | `hires.py` | film frames from the 4096 px JP2 shard store (decode, DN/s, QUALITY gaps filled) |
 | `single.py` | the single Sun at 4K, one channel (style 2) |
 | `explain.py` | the coronal-hole / active-region U-Net's real inputs, feature maps and outputs on one day |
-| `reel.py` | the short film: title, the model on one day, what the filament network learned from (GONG Hα outlines carried onto AIA 304), 15 s triptych, 30 s single Sun 171 -> 193 -> 304, credits |
+| `reel.py` | the short film: title, the model on one day, 15 s of the two panels, 20 s single Sun 171 -> 193, credits |
 
 ## Storage
 

@@ -862,3 +862,52 @@ regions and filaments.
     -0.0003..-0.008 joint): true CHs border filament channels more often (0.2-3.7% of predicted
     area) than false ones do. Own filament output: same.
 - ProjectReport §12.2 follow-up.
+
+## 2026-12-06: Filament work removed
+
+- User decision, after the check above: filaments did not help CH accuracy, so purge the
+  filament work. Everything removed is in git history at 640dbc0 (the pre-cleanup commit);
+  no history rewrite.
+- **Removed from the repo:**
+  - Code: `data/{magfilo, gong, label_frames, label_alignment}.py`, `models/filaments.py`,
+    `preprocessing/filament_cache.py`, `fetching.stored_records`, `frames.LabelFrameRecord`,
+    `config.FilamentCacheConfig`. `rescale_daily_cache` is now daily-only.
+  - Scripts: the MAGFiLO fetch/convert/alignment scripts, `build_filament_cache`,
+    `check_filament_pseudolabels`, `probe_filament_model`, and the three CH analyses that used
+    filament predictions (`check_filament_ch_overlap`, `check_disputed_ch_magnetic`,
+    `check_ch_filament_confusion`).
+  - Also the filament and general configs, `data/splits/magfilo_v*.json`, the two MAGFiLO
+    notebooks, their tests, and the run records of `runs/filament_*` and `runs/general_*`
+    (general_eq included).
+- **Kept as generic:**
+  - annotator votes as soft targets (DML1 Dice);
+  - `label_max_cmd_deg`;
+  - tolerant metrics and per-output selection metrics;
+  - `segmentation_loss` (output weighting, tolerant Dice, clDice).
+
+  Their tests now use placeholder output names instead of "filament".
+- **Deleted locally (derived):**
+  - the `magfilo_v1/v2` caches and `data/annotations/filaments`;
+  - the filament daily predictions (`predictions_filament_*`);
+  - the filament/general run directories (checkpoints, events) and their logs;
+  - `outputs/analysis/{ch_filament_confusion, disputed_ch_magnetic, filament_ch_overlap,
+    filament_model_probes, filament_pseudolabels}`, `outputs/magfilo_alignment`,
+    `outputs/diagnostics/test/filament_unet_scratch`;
+  - the general/loss sweep scripts and logs.
+
+  The raw downloads stay: `data/sources/magfilo/` (now fully git-ignored), `data/raw/gong/`
+  and the manifests.
+- **Art:**
+  - *Rotation* is two panels, AR 171 | CH 193, centred at 1280 px on the 3840 x 2160 canvas
+    (`look.PANELS`, `look.panel_left`). No 304 tone rule; `stack.py` defaults to 171 and 193.
+  - The reel lost its filament beat and its 304 pass: 2,475 frames, 82.5 s (was 107.5 s).
+    Checked with one film frame and eight reel beats rendered to scratch.
+  - `outlines.CMD_FADE` is kept as an empty, generic mechanism.
+  - *Cycles*: `profiles.py` writes CH/AR only (`profiles_unet_7ch_scratch_0.5deg.npz`; its
+    arrays are bit-identical to the old file's CH/AR); `sketch_cycle.py` has two inks.
+- Left on disk, not filament-specific:
+  - the 304 synoptic stacks (`data/processed/rotation/30fps-30s/304`), now unused;
+  - the outline field cache, whose files still hold a third (filament) channel that the loader
+    ignores.
+- 393 tests pass; ruff clean on src, scripts, app, art and tests. ProjectReport has a notice at
+  the top, §1, §5.4, §11–12 notes, §14.3, §17 item 5 closed, §22.

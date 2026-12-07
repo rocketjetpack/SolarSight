@@ -15,8 +15,8 @@ class Constant(torch.nn.Module):
         return torch.full((x.shape[0], 1, *x.shape[2:]), self.logit)
 
 
-def run(logit, threshold, features=("filament",), size=1024):
-    return SimpleNamespace(model=Constant(logit), thresholds={"filament": threshold},
+def run(logit, threshold, features=("coronal_hole",), size=1024):
+    return SimpleNamespace(model=Constant(logit), thresholds={"coronal_hole": threshold},
                            data_config=SimpleNamespace(features=list(features), image_size=size),
                            run_dir=f"runs/{logit}")
 
@@ -31,10 +31,10 @@ def test_mean_probability_returns_mean_of_member_probabilities():
 def test_ensemble_thresholds_and_single_run():
     model, thresholds = ensemble([run(0.0, 0.4), run(1.0, 0.5)])
     assert isinstance(model, MeanProbability)
-    assert thresholds == {"filament": pytest.approx(0.45)}
+    assert thresholds == {"coronal_hole": pytest.approx(0.45)}
     single = run(0.0, 0.3)
     model, thresholds = ensemble([single])
-    assert model is single.model and thresholds == {"filament": 0.3}
+    assert model is single.model and thresholds == {"coronal_hole": 0.3}
 
 
 def test_ensemble_rejects_mismatched_runs():

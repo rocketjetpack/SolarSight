@@ -35,8 +35,8 @@ def segmentation_loss(
       hard-label training is unchanged. Unlike soft Dice, it is minimised at p = t for soft
       targets (e.g. the fraction of annotators marking a pixel); soft Dice instead drives
       predictions toward 0/1 (for t = 0.5 its minimum is at p = 1).
-    - ``"tolerant_dice"``: a soft version of the boundary-tolerant F1 the filament models are
-      scored on. Precision is the share of predicted mass within ``tolerance_px`` (a square
+    - ``"tolerant_dice"``: a soft version of the boundary-tolerant F1 (``relaxed_f1``) for
+      thin features. Precision is the share of predicted mass within ``tolerance_px`` (a square
       (2k+1)^2 neighbourhood, as in ``metrics._dilate``) of the target, recall the share of
       target mass within that distance of the prediction:
       P = (<p, D(t)> + s) / (|p| + s), R = (<t, D(p)> + s) / (|t| + s), loss 1 - 2PR / (P + R),

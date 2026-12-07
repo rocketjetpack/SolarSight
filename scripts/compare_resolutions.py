@@ -9,7 +9,7 @@ Each run's validation-chosen threshold (metrics.json) is used.
 
 Run from the repository root:
 
-    python scripts/compare_resolutions.py --runs filament_unet_scratch_v2 filament_unet_scratch_1024
+    python scripts/compare_resolutions.py --runs unet_7ch_scratch unet_7ch_1024
 
 Writes outputs/resolution_comparison/<split>.json and prints a table.
 """
@@ -33,7 +33,7 @@ parser.add_argument("--runs", nargs="+", required=True)
 parser.add_argument("--grids", type=int, nargs="+", default=[512, 1024])
 parser.add_argument("--split", default="test")
 parser.add_argument("--tolerance-arcsec", type=float, default=4.8, help="1 px at 512")
-parser.add_argument("--data-config", type=Path, default=Path("configs/data_filament.yaml"))
+parser.add_argument("--data-config", type=Path, default=Path("configs/data.yaml"))
 parser.add_argument("--out", type=Path, default=Path("outputs/resolution_comparison"))
 args = parser.parse_args()
 

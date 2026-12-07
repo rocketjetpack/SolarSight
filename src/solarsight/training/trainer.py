@@ -52,9 +52,8 @@ from solarsight.preprocessing.geometry import radius_grid
 from solarsight.training.losses import segmentation_loss
 
 PREDICTION_COLOR = (255, 220, 0)  # yellow
-DISPLAY_CHANNEL = {"coronal_hole": 193, "active_region": 171, "filament": 304}
-FEATURE_COLOR = {"coronal_hole": (0, 230, 255), "active_region": (255, 60, 230),
-                 "filament": (60, 255, 120)}
+DISPLAY_CHANNEL = {"coronal_hole": 193, "active_region": 171}
+FEATURE_COLOR = {"coronal_hole": (0, 230, 255), "active_region": (255, 60, 230)}
 
 
 @dataclass

@@ -14,12 +14,12 @@ time.
 
 | Family | What exists | Range and cadence | Model | Where | Art use (2026-11-25) |
 |---|---|---|---|---|---|
-| **HMI magnetograms** | 157 line-of-sight magnetograms (45 s series), signed field strength | 2012-05-12 to 2015-12-29, near 00 UT | none | `data/raw/hmi_m45s/` (FITS) | none; used once in a flux-balance test (`outputs/analysis/disputed_ch_magnetic/`) |
-| **MAGFiLO filaments** | GONG H-alpha images with filament polygons from 1–3 annotators, each paired with the 7 AIA channels | 939 samples, 2011-01 to 2022-08; irregular | 1024 px three-seed filament ensemble (EUV-only input) | `data/processed/magfilo_v1/` (`labels.json`, `label_votes.json`) | outlines only, as one strand of *Rotation* |
-| **The six GONG sites** | Each MAGFiLO image comes from one ground station: Learmonth 170, Mauna Loa 162, Big Bear 161, Cerro Tololo 158, El Teide 149, Udaipur 139 | as above | — | `samples.parquet` column `site` | none |
-| **Model internals** | inputs, top feature maps for every encoder and decoder stage, probabilities; about 10 alternative runs; filament probes | one full snapshot: `daily_v1/explain/daily_2024_05_08.npz` (the Gannon storm); others on demand via `sources.activations` | U-Nets | `data/processed/daily_v1/explain/`, `outputs/unet_explainer/`, `outputs/analysis/filament_model_probes/` | light (the explainer beat in the reel) |
+| **HMI magnetograms** | 157 line-of-sight magnetograms (45 s series), signed field strength | 2012-05-12 to 2015-12-29, near 00 UT | none | `data/raw/hmi_m45s/` (FITS) | none; used once in a flux-balance test (removed with the filament work on 2026-12-06; script in git history at 640dbc0) |
+| **MAGFiLO filaments** | GONG H-alpha images with filament polygons from 1–3 annotators (raw download only; the AIA-paired cache, label records and filament model were removed on 2026-12-06, code in git history at 640dbc0) | 939 samples, 2011-01 to 2022-08; irregular | none now | `data/sources/magfilo/` (archive), `data/raw/gong/magfilo/` (JPEGs) | was one strand of *Rotation* until 2026-12-06 |
+| **The six GONG sites** | Each MAGFiLO image comes from one ground station: Learmonth 170, Mauna Loa 162, Big Bear 161, Cerro Tololo 158, El Teide 149, Udaipur 139 | as above | — | the site letter in each GONG file name | none |
+| **Model internals** | inputs, top feature maps for every encoder and decoder stage, probabilities; about 10 alternative runs | one full snapshot: `daily_v1/explain/daily_2024_05_08.npz` (the Gannon storm); others on demand via `sources.activations` | U-Nets | `data/processed/daily_v1/explain/`, `outputs/unet_explainer/` | light (the explainer beat in the reel) |
 | **AIA synoptic stacks** | 171, 193, 304 at 1024 px, float16 log10 DN/s, **full dynamic range** (not 8-bit). Each frame averages four 2-minute JSOC synoptic frames; the raw 2-minute files were deleted after stacking | 2024-01 to 2026-01, one frame every **~44 minutes** (the *Rotation* film clock, `clock.json`) | outlines carried from daily predictions | `data/processed/rotation/30fps-30s/<wl>/<YYYY-MM>.npy` + `.parquet` (times, centre, radius, observed/filled) | *Rotation* film only |
-| **The 16-year daily sweep** | 7 channels near 00 UT, plus stored predictions for coronal holes, active regions and filaments (1024 ensemble and a 512 run) | 5,948 samples, 2010-06-02 to 2026-11-21, about 360 a year; 5,884 have all 7 channels | `unet_7ch_scratch`, filament ensemble | `data/processed/daily_v1/` | heavy (*Drift*, *Wings*) |
+| **The 16-year daily sweep** | 7 channels near 00 UT, plus stored predictions for coronal holes and active regions | 5,948 samples, 2010-06-02 to 2026-11-21, about 360 a year; 5,884 have all 7 channels | `unet_7ch_scratch` | `data/processed/daily_v1/` | heavy (*Drift*, *Wings*) |
 | **The 2012–15 labelled archive** | 868 dates; 1,495 coronal-hole and 2,945 active-region polygons; per-object model–label disagreements | 2012–2015, about daily | 10 runs | `data/processed/scss_net_v2/`, `SolarArchive` | heavy (*Darkest Pass*, *Seven Passes*, *When*, *Script*) |
 | **Helioviewer 4096 px** | 8-bit lossy JPEG2000, about one file per 36 s per channel, any date since 2010 | on demand | — | `data/raw/helioviewer/` and the shard stores | native-resolution stills, *Rotation* |
 | **Derived** | tracked detections; outline fields (18 GB); daily feature areas | 2010–2026 | — | track parquets, `data/processed/rotation/` | *Drift*, *Skein*, *Wings*, *Rotation* |
@@ -34,9 +34,9 @@ time.
   The median inter-annotator IoU is 0.48. Usable samples have 1 annotator (494), 2
   (164) or 3 (181); 70 are negatives. So 345 images give the same filament drawn by two
   or three different people.
-- **The filament model** never sees H-alpha. It learned the annotators' outlines from EUV
-  alone, so it draws a ground-based feature from space-based light. It is weak above
-  60° latitude and was trained on labels within 70° of the central meridian.
+- **There is no filament model now.** One was trained on these outlines from EUV alone
+  and removed on 2026-12-06 (it did not make the coronal-hole model more accurate). A
+  pitch that needs model filaments means restoring and rerunning it: the user's decision.
 - **The six GONG sites** sit around the globe, so the Sun is handed from station to
   station as the Earth turns. Each image shows the weather and seeing of one place.
 - **The explainer snapshot** is from 2024-05-08, the start of the Gannon storm week.
@@ -114,6 +114,6 @@ quality control removes rests on a true, checkable case.
 | Family | Tier |
 |---|---|
 | 2012–15 archive | toolkit now (`SolarArchive`) |
-| Daily sweep, filaments, synoptic stacks | toolkit, plus loaders that live only in piece scripts (`art/tracks/`, `art/rotation/outlines.py`, `hires.py`): light new code |
-| Magnetograms, GONG images, MAGFiLO votes | new code; no art loaders exist |
+| Daily sweep, synoptic stacks | toolkit, plus loaders that live only in piece scripts (`art/tracks/`, `art/rotation/outlines.py`, `hires.py`): light new code |
+| Magnetograms, GONG images, MAGFiLO votes | new code; no art loaders exist (the MAGFiLO ingest was removed 2026-12-06; it can be restored from git history at 640dbc0) |
 | Anything outside the held ranges (HMI after 2015, continuum, true 2-minute or 36 s cadence for any window, other instruments) | new data: a separate decision with the user |

@@ -1,18 +1,20 @@
-"""A short film (~108 s, 4K, 30 fps): a title; what the network is given and what it does, on
-one day; the triptych from that day; the single Sun at 4K sweeping 171 -> 193 -> 304 A, each
-with its feature's outlines; credits. One clock throughout (the triptych film's): the model's
-day is the triptych's first frame, and the single Sun continues where the triptych stops.
+"""A short film (~83 s, 4K, 30 fps): a title; what the network is given and what it does, on
+one day; the long film's two panels (active regions on 171 A | coronal holes on 193 A) from
+that day; the single Sun at 4K sweeping 171 -> 193 A, each with its feature's outlines;
+credits. One clock throughout (the long film's): the model's day is the panels' first frame,
+and the single Sun continues where the panels stop.
 
 Model section (``explain.capture_day``): the coronal-hole / active-region U-Net's real input
 planes, the six most varied feature maps of each encoder and decoder stage (nearest-neighbour
 enlarged, so each stage's resolution shows), and its two probability maps, outlined at their
-thresholds (0.40). Then the second network, and what it learned from: a MAGFiLO training image
-(GONG H-alpha, from the ground) with each annotator's filament outlines, the outlines carried
-onto the SDO/AIA 304 frame paired with it, and the filament ensemble's map of the same day
-joining the outputs. These become the triptych's first frame: each map, resampled to its
-panel, moves into place, and the Suns fade in under the outlines.
+thresholds (0.40). These become the panels' first frame: each map, resampled to its panel,
+moves into place, and the Suns fade in under the outlines.
 
-    .venv/bin/python art/rotation/reel.py --tones-from <triptych run>/run.json [--stills]
+Until 2026-12-06 the reel also showed a filament network (what it learned from: GONG H-alpha
+outlines carried onto AIA 304) and a 304 A pass; that model was removed (git history at
+640dbc0).
+
+    .venv/bin/python art/rotation/reel.py --tones-from <long film run>/run.json [--stills]
 """
 
 from __future__ import annotations
@@ -30,26 +32,25 @@ import pandas as pd
 from PIL import Image, ImageDraw, ImageFont
 
 ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-ap.add_argument("--day", default="2024-05-08", help="the model's day = the triptych's start")
+ap.add_argument("--day", default="2024-05-08", help="the model's day = the panels' start")
 ap.add_argument("--sample", default="daily_2024_05_08", help="daily-cache sample of that day")
-ap.add_argument("--tones-from", type=Path, required=True, help="triptych run.json")
+ap.add_argument("--tones-from", type=Path, required=True, help="the long film's run.json")
 ap.add_argument("--store", default="/mnt/ceph/users/kmclennan/solarsight/raw/helioviewer_4096")
 ap.add_argument("--name", default="reel")
 ap.add_argument("--workers", type=int, default=24)
 ap.add_argument("--crf", type=int, default=16)
 ap.add_argument("--stills", action="store_true", help="one still per beat, no film")
-ap.add_argument("--band", action="store_true", help="keep the unrolled strip in the triptych")
+ap.add_argument("--band", action="store_true", help="keep the unrolled strip on the panels")
 args = ap.parse_args()
 
 FPS = 30
-# the model section is choreographed on a 600-frame timeline (plus the filament beat, GL frames
-# inserted at G0) and played slower, beat by beat: channels 7 s, stacking 4.5 s, encoder 9 s,
-# decoder 5 s, outputs 6 s, filaments (GONG -> AIA -> the ensemble) 15 s, into the triptych 6 s
-G0, GL = 480, 450
-WARP_OLD = [0, 120, 200, 345, 405, G0, G0 + GL, 600 + GL]
-WARP_NEW = [0, 210, 345, 615, 765, 945, 945 + GL, 1125 + GL]
-TITLE, EXPLAIN, TRIP, SINGLE, CREDITS = 150, WARP_NEW[-1], 450, 900, 150
+# the model section is choreographed on a 600-frame timeline and played slower, beat by beat:
+# channels 7 s, stacking 4.5 s, encoder 9 s, decoder 5 s, outputs 6 s, into the panels 6 s
+WARP_OLD = [0, 120, 200, 345, 405, 480, 600]
+WARP_NEW = [0, 210, 345, 615, 765, 945, 1125]
+SINGLE_ORDER = ("ar-171", "ch-193")
 SPAN = 300  # single Sun: frames per channel
+TITLE, EXPLAIN, TRIP, SINGLE, CREDITS = 150, WARP_NEW[-1], 450, SPAN * len(SINGLE_ORDER), 150
 ROOT = Path("data/processed/rotation/30fps-30s")
 CLOCK = json.loads((ROOT / "clock.json").read_text())
 EPOCH, DT = pd.Timestamp(CLOCK["epoch"]), pd.Timedelta(minutes=CLOCK["dt_minutes"])
@@ -69,16 +70,11 @@ from hires import Hires  # noqa: E402
 from solarsight.art import animate, color, review  # noqa: E402
 from solarsight.art.export import quantize  # noqa: E402
 from solarsight.art.studio import Studio  # noqa: E402
-from solarsight.preprocessing.geometry import (  # noqa: E402
-    canonical_center,
-    canonical_radius,
-    radius_grid,
-)
+from solarsight.preprocessing.geometry import radius_grid  # noqa: E402
 
 H, W = look.CANVAS_H, look.CANVAS_W
 SIZE = 2000  # the single Sun's panel
 S_TOP, S_LEFT = (H - SIZE) // 2, (W - SIZE) // 2
-SINGLE_ORDER = ("ar-171", "ch-193", "fil-304")
 ACT_RAMP = color.ramp(["#07060b", "#3b3350", "#b9a9cc", "#f6f1e7"])
 LINE = (0.36, 0.33, 0.42)
 DISK_GREY = np.float32(0.07)  # the disk behind the probability maps, for place
@@ -93,10 +89,6 @@ CREDIT_LINES = [
     ("Images: NASA/SDO and the AIA science team (JSOC synoptic files; Helioviewer 4096 px "
      "JPEG2000)", 40),
     ("Coronal holes and active regions: a U-Net trained on SCSS-Net annotations", 40),
-    ("Filaments: three U-Nets trained on MAGFiLO annotations (Ahmadzadeh et al. 2024), their "
-     "probabilities averaged", 40),
-    ("Hα images the filaments were outlined on: GONG, NSO Integrated Synoptic Program (NISP)",
-     40),
     ("Every outline is a model prediction, not an observation; between daily predictions it "
      "is carried by differential rotation", 40),
 ]
@@ -108,22 +100,7 @@ LAYOUT = {
     "decoder1": (2070, 1170, 150), "decoder2": (2300, 1040, 185),
     "decoder3": (2570, 900, 230), "decoder4": (2880, 760, 280), "decoder5": (3200, 680, 300),
 }
-OUT_POS = {"coronal_hole": (3590, 470, 360), "active_region": (3590, 1000, 360),
-           "filament": (3590, 1530, 360)}
-# the filament beat's example: a MAGFiLO training image with three annotators and a long
-# filament clear in both H-alpha and 304 A, and the SDO/AIA frame paired with it in the cache
-GONG_SAMPLE = "2015_03_25__01_55_54_gong_U"
-MAGFILO = Path("data/processed/magfilo_v1")
-GONG_TILE = 1000
-GONG_XY = {"gong": (850, 1060), "aia": (2350, 1060)}
-GONG_SUBS = [
-    (45, 185, "it learned from people: filaments outlined by eye on hydrogen-alpha images from "
-              "GONG, NSO's ground-based telescopes"),
-    (190, 325, "their outlines, carried onto the SDO/AIA images taken within minutes, are what "
-               "it was trained to reproduce"),
-    (330, GL, "three U-Nets learned from 507 such images to find filaments in EUV alone; their "
-              "average for 8 May 2024:"),
-]
+OUT_POS = {"coronal_hole": (3590, 470, 360), "active_region": (3590, 1000, 360)}
 SKIPS = [("stem", "decoder4"), ("layer1", "decoder3"), ("layer2", "decoder2"),
          ("layer3", "decoder1")]
 STAGES = ("stem", "layer1", "layer2", "layer3", "layer4", "decoder1", "decoder2", "decoder3",
@@ -131,8 +108,7 @@ STAGES = ("stem", "layer1", "layer2", "layer3", "layer4", "decoder1", "decoder2"
 APPEAR = {s: 200 + 30 * i for i, s in enumerate(STAGES[:5])} | {
     s: 350 + 14 * i for i, s in enumerate(STAGES[5:])}
 DECK_ORDER = (171, 193, 211, 304, 335, 94, 131)  # input deck, front to back (then mu)
-PANEL_X = {"ar-171": 0, "ch-193": 1, "fil-304": 2}
-FEATURE_PANEL = {"active_region": "ar-171", "coronal_hole": "ch-193", "filament": "fil-304"}
+FEATURE_PANEL = {"active_region": "ar-171", "coronal_hole": "ch-193"}
 
 P: dict = {}  # everything precomputed in the parent (read by the forked workers)
 
@@ -228,65 +204,6 @@ def out_tile(p: np.ndarray, on: np.ndarray, feature: str, thr: float, width: flo
     return g, c, look.rgb(look.PALETTES[look.PALETTE][feature])
 
 
-def gong_example() -> dict:
-    """The filament beat's tiles, all GONG_TILE px with the same disk framing (canonical
-    radius): the GONG H-alpha image, masked to the disk (the archive JPEG carries NSO's text,
-    logo and a limb circle outside it); each annotator's outlines on it (GONG-frame
-    coordinates); the paired SDO/AIA 304 frame from the filament cache, in its AIA colours;
-    the same outlines as stored for training (corrected onto AIA)."""
-    from solarsight.data.gong import load_gray
-    from solarsight.models.filaments import FilamentObservation
-
-    row = pd.read_parquet(MAGFILO / "samples.parquet").set_index("sample_id").loc[GONG_SAMPLE]
-    stem = Path(row["label_file"]).stem
-    rec = FilamentObservation.model_validate_json(
-        Path(f"data/annotations/filaments/magfilo/{stem}.json").read_text())
-    n, geo = GONG_TILE, rec.geometry
-    c, r = canonical_center(n), canonical_radius(n)
-    rr = radius_grid(n)
-    # GONG: area-resample so the disk radius becomes r, then shift its centre onto c
-    gray = load_gray(Path(f"data/raw/gong/magfilo/{stem[:4]}/{stem}.jpg"))
-    k = r / geo.radius_px
-    small = cv2.resize(gray, None, fx=k, fy=k, interpolation=cv2.INTER_AREA)
-    shift = np.float32([[1, 0, c - ((geo.cx + .5) * k - .5)], [0, 1, c - ((geo.cy + .5) * k - .5)]])
-    g = cv2.warpAffine(small, shift, (n, n), flags=cv2.INTER_LINEAR)
-    lo, hi = np.percentile(g[rr < 0.97], [1, 99.97])  # plage unclipped, the mottle not forced
-    g = np.clip((g - lo) / (hi - lo), 0, 1)
-    gong = np.dstack([np.repeat(g[..., None], 3, 2),  # NSO's limb circle lies at ~0.99 R
-                      1 - ol.smoothstep(0.97, 0.982, rr)]).astype(np.float32)
-    # AIA 304, paired with this GONG time in the cache (canonical 1024 px)
-    wls = json.loads((MAGFILO / "preprocess_config.json").read_text())["wavelengths"]
-    a = np.load(MAGFILO / "images.npy", mmap_mode="r")[int(row["sample_index"]),
-                                                       wls.index(304)].astype(np.float32)
-    a = cv2.resize(a, (n, n), interpolation=cv2.INTER_AREA)
-    lo, hi = np.percentile(a[rr <= 1.0], [0.5, 99.5])
-    a = color.apply_ramp(np.clip((a - lo) / (hi - lo), 0, 1), color.aia_ramp(304))
-    aia = np.dstack([a, 1 - ol.smoothstep(1.1, 1.26, rr)]).astype(np.float32)
-    rgb = look.rgb(look.PALETTES[look.PALETTE]["filament"])
-
-    def layer(polys) -> np.ndarray:
-        m = np.zeros((n, n), np.float32)
-        for p in polys:
-            pts = np.round((c + np.asarray(p) * r) * 16).astype(np.int32)
-            cv2.polylines(m, [pts], True, 1.0, 3, cv2.LINE_AA, shift=4)
-        return np.dstack([np.broadcast_to(rgb, (n, n, 3)), 0.8 * m]).astype(np.float32)
-
-    drawn = [i for i in rec.instances if not i.empty]
-    aia_time = pd.to_datetime(Path(row["frame_304"]).name[:20], format="%Y_%m_%d__%H_%M_%S")
-    return {
-        "gong": gong, "aia": aia,
-        "gong_lines": [layer([rec.source_points(f.polygon) for f in i.filaments])
-                       for i in drawn],
-        "gong_union": layer([rec.source_points(f.polygon) for i in drawn for f in i.filaments]),
-        "aia_lines": layer([f.polygon for i in drawn for f in i.filaments]),
-        "gong_label": f"GONG Hα 656.3 nm  ·  {rec.site}  ·  "
-                      f"{rec.timestamp:%-d %B %Y, %H:%M} UT",
-        "gong_note": f"{len(drawn)} annotators, each on their own (MAGFiLO)",
-        "aia_label": f"SDO/AIA 304 Å  ·  {aia_time:%-d %B %Y, %H:%M} UT",
-        "aia_note": "the filaments are dark here too, and broader",
-    }
-
-
 # -- precomputation (parent) ---------------------------------------------------------------
 def prepare() -> None:
     film.setup(str(DAY.date()), str(END_DAY.date()), tape_start="2024-01-01", band=args.band,
@@ -311,18 +228,7 @@ def prepare() -> None:
     for j, f in enumerate(str(x) for x in E["features"]):
         P["out_raw"][f] = out_tile(E["probs"][j] * on, on, f, float(E["thresholds"][j]), 1.4)
     stores = ol.load_stores("data/processed/daily_v1")
-    # the filament ensemble's map of the same day (stored daily prediction, 1024 px; masked
-    # beyond the limb and faded past 60-70 deg from the central meridian, as in the film)
-    daily = pd.read_parquet("data/processed/daily_v1/samples.parquet").set_index("sample_id")
-    n = 1024
-    canon = Disk(n, canonical_center(n), canonical_center(n), canonical_radius(n))
-    p_fil = ol.probability(film.PREDICTIONS, stores, "filament",
-                           pd.Timestamp(daily.at[args.sample, "time"]), canon)
-    P["out_raw"]["filament"] = out_tile(
-        p_fil, radius_grid(n) <= 1.0, "filament",
-        float(stores[ol.SOURCES["filament"][0]][0]["thresholds"]["filament"]), 2.8)
-    P["gong"] = gong_example()
-    # the same predictions on the triptych's panels at its first frame
+    # the same predictions on the panels at their first frame
     s = look.PANEL / film.SIZE
     P["panel"] = {}
     for version in film.PANELS:
@@ -368,36 +274,6 @@ def deck(canvas, tiles, cx, cy, alpha, t_frames=None, depth_dim=0.13):
         if j == 0 and frac > 0:
             img = img * (1 - frac) + tiles[(c + 1) % n] * frac
         put(canvas, img * max(1 - depth_dim * j, 0.25), cx + j * o, cy - j * o, alpha)
-
-
-def filament_beat(canvas: np.ndarray, u: float) -> None:
-    """GONG H-alpha with the annotators' outlines (one after another), then the outlines
-    carried onto the paired AIA 304 frame; u counts frames from the beat's start (1:1)."""
-    G = P["gong"]
-    out = 1 - ss(400, 440, u)
-    put(canvas, text("A second network: filaments", 72, "#f1ece0", "medium"), W / 2, 210,
-        ss(30, 55, u) * out)
-    for a0, a1, s in GONG_SUBS:
-        put(canvas, text(s, 42, "#a8a296"), W / 2, 310,
-            ss(a0, a0 + 15, u) * (1 - ss(a1 - 12, a1, u)))
-    (gx, gy), (ax, ay) = GONG_XY["gong"], GONG_XY["aia"]
-    below = GONG_TILE * 0.48
-    put(canvas, G["gong"], gx, gy, ss(30, 60, u) * out)
-    put(canvas, text(G["gong_label"], 36, "#c9c3b6"), gx, gy + below, ss(40, 65, u) * out)
-    for j, lyr in enumerate(G["gong_lines"]):
-        put(canvas, lyr, gx, gy, ss(75 + 22 * j, 100 + 22 * j, u) * out)
-    put(canvas, text(G["gong_note"], 32, "#8a857b"), gx, gy + below + 55,
-        ss(100, 125, u) * out)
-    put(canvas, G["aia"], ax, ay, ss(185, 215, u) * out)
-    put(canvas, text(G["aia_label"], 36, "#c9c3b6"), ax, ay + below, ss(195, 220, u) * out)
-    carry = ss(215, 275, u)
-    if 0 < carry < 1:  # a copy of the outlines travels from one image to the other
-        put(canvas, G["gong_union"], lerp(gx, ax, carry), lerp(gy, ay, carry),
-            ss(215, 225, u) * (1 - ss(268, 275, u)))
-    # then dimmed, so the dark ribbons they mark show through
-    put(canvas, G["aia_lines"], ax, ay, ss(268, 280, u) * (1 - 0.35 * ss(290, 320, u)) * out)
-    put(canvas, text(G["aia_note"], 32, "#8a857b"), ax, ay + below + 55,
-        ss(285, 310, u) * out)
 
 
 def explain_frame(f: int) -> np.ndarray:
@@ -483,26 +359,18 @@ def explain_frame(f: int) -> np.ndarray:
             ss(215, 235, f) * fade_all)
         put(canvas, text("decoder", 40, "#c9c3b6", "medium"), 2650, 1480,
             ss(350, 370, f) * fade_all)
-    # 5: how the filament network learned (GONG -> AIA), then its map joins the outputs
-    if G0 <= f < G0 + GL:
-        filament_beat(canvas, f - G0)
-    # 4, 6: the outputs, held through the filament beat, then onto the triptych
-    g_clock = f if f < G0 else (G0 if f < G0 + GL else f - GL)
+    # 4, 5: the outputs, then onto the panels
     if f >= 405:
-        move = ss(480, 540, g_clock)
-        swap = ss(480, 492, g_clock)
-        glow_a = 1 - 0.75 * ss(545, 575, g_clock)
-        for feat in ("active_region", "coronal_hole", "filament"):
+        move = ss(480, 540, f)
+        swap = ss(480, 492, f)
+        glow_a = 1 - 0.75 * ss(545, 575, f)
+        for feat in ("active_region", "coronal_hole"):
             g, c, rgb = P["out_raw"][feat]
-            if feat == "filament":
-                a, ca = ss(G0 + 340, G0 + 370, f), ss(G0 + 370, G0 + 395, f)
-            else:
-                a, ca = ss(405, 430, f), ss(445, 470, f)
+            a, ca = ss(405, 430, f), ss(445, 470, f)
             if a <= 0:
                 continue
             ox, oy, osz = OUT_POS[feat]
-            panel = FEATURE_PANEL[feat]
-            px = look.PANEL * PANEL_X[panel] + look.PANEL / 2
+            px = look.panel_left(film.PANELS.index(FEATURE_PANEL[feat])) + look.PANEL / 2
             py = look.PANEL_TOP + look.PANEL / 2
             x, y = lerp(ox, px, move), lerp(oy, py, move)
             size = int(round(lerp(osz, look.PANEL, move)))
@@ -518,12 +386,12 @@ def explain_frame(f: int) -> np.ndarray:
             else:
                 img = panel_img
             put(canvas, img, x, y, a)
-            if g_clock < 500:
+            if f < 500:
                 name = look.NAMES[feat]
                 put(canvas, text(name, 34, "#c9c3b6"), ox, oy + osz / 2 + 40,
-                    a * (1 - ss(480, 495, g_clock)))
-    # the Suns fade in under the outlines: the triptych's first frame
-    b = ss(555, 599, g_clock)
+                    a * (1 - ss(480, 495, f)))
+    # the Suns fade in under the outlines: the panels' first frame
+    b = ss(555, 599, f)
     if b > 0:
         canvas = canvas * (1 - b) + P["first"] * b
     return canvas
@@ -556,21 +424,23 @@ def sun(version: str, k: int) -> tuple[np.ndarray, np.ndarray, pd.Timestamp]:
 
 def single_frame(j: int) -> np.ndarray:
     k = K0 + TRIP + j
-    version = SINGLE_ORDER[min(j // SPAN, 2)]
+    version = SINGLE_ORDER[min(j // SPAN, len(SINGLE_ORDER) - 1)]
     img, alpha, t = sun(version, k)
-    dip = min(ss(0, 12, abs(j - SPAN)), ss(0, 12, abs(j - 2 * SPAN)))
+    # a dip to black at each change of channel
+    dip = min(ss(0, 12, abs(j - m * SPAN)) for m in range(1, len(SINGLE_ORDER)))
     out = 1 - ss(SINGLE - 40, SINGLE - 2, j)
     zoom = ss(0, 30, j)
     canvas = np.zeros((H, W, 3), np.float32)
-    if zoom < 1:  # from the triptych's 171 panel to the single Sun
+    if zoom < 1:  # from the first channel's panel to the single Sun
         canvas = to_float(film.render(k)) * (1 - zoom)
         size = int(round(lerp(look.PANEL, SIZE, zoom)))
-        x = lerp(look.PANEL / 2, W / 2, zoom)
+        x0 = look.panel_left(film.PANELS.index(SINGLE_ORDER[0])) + look.PANEL / 2
+        x = lerp(x0, W / 2, zoom)
         y = lerp(look.PANEL_TOP + look.PANEL / 2, H / 2, zoom)
         rgba = np.dstack([img, alpha])
         put(canvas, cv2.resize(rgba, (size, size), interpolation=cv2.INTER_AREA), x, y,
             ss(0, 6, j))
-        stamped = look.stamp(canvas, t, look.DATE_SIZE, look.TIMELINE_DATE_TOP)  # as triptych
+        stamped = look.stamp(canvas, t, look.DATE_SIZE, look.TIMELINE_DATE_TOP)  # as panels
         canvas = canvas * (1 - zoom) + stamped * zoom
     else:
         canvas[S_TOP:S_TOP + SIZE, S_LEFT:S_LEFT + SIZE] = img * (alpha * dip)[..., None]
@@ -578,7 +448,7 @@ def single_frame(j: int) -> np.ndarray:
     cap = ss(15, 35, j) * dip
     for patch, x, y, anchor in single_text(version):
         put(canvas, patch, x, y, cap, anchor)
-    sw =look.rgb(look.PALETTES[look.PALETTE][look.VERSIONS[version][1][0]])
+    sw = look.rgb(look.PALETTES[look.PALETTE][look.VERSIONS[version][1][0]])
     put(canvas, np.broadcast_to(sw, (4, 45, 3)).copy(), 100, H - 300, cap, "l")
     return canvas * out
 
@@ -613,11 +483,10 @@ def _e(old: float) -> int:
 
 BEATS = {"title": 75, "e1-colour": _e(60), "e1-grey": _e(115), "e2-input": _e(195),
          "e3-encoder": _e(330), "e3-decoder": _e(404), "e4-output": _e(475),
-         "e5-gong": _e(G0 + 160), "e5-carry": _e(G0 + 245), "e5-fil": _e(G0 + 390),
-         "e6-move": _e(525 + GL), "e6-suns": _e(580 + GL), "triptych": TITLE + EXPLAIN + 200,
+         "e5-move": _e(525), "e5-suns": _e(580), "panels": TITLE + EXPLAIN + 200,
          "zoom": TITLE + EXPLAIN + TRIP + 15, "single-171": TITLE + EXPLAIN + TRIP + 150,
          "dip": TITLE + EXPLAIN + TRIP + SPAN - 4, "single-193": TITLE + EXPLAIN + TRIP + 450,
-         "single-304": TITLE + EXPLAIN + TRIP + 750, "credits": int(BOUNDS[4]) + 75}
+         "credits": int(BOUNDS[4]) + 75}
 
 
 if __name__ == "__main__":
@@ -625,12 +494,11 @@ if __name__ == "__main__":
     prepare()
     n = int(BOUNDS[-1])
     print(f"prepared in {time.time() - started:.0f} s; {n} frames ({n / FPS:.1f} s); "
-          f"triptych k {K0}..{K0 + TRIP - 1}, single k {K0 + TRIP}..{K0 + TRIP + SINGLE - 1}",
+          f"panels k {K0}..{K0 + TRIP - 1}, single k {K0 + TRIP}..{K0 + TRIP + SINGLE - 1}",
           flush=True)
     params = {"day": str(DAY), "sample": args.sample, "k0": K0, "frames": n,
               "band": args.band, "explain_warp": [WARP_OLD, WARP_NEW],
-              "filament_example": GONG_SAMPLE,
-              "sections": {"title": TITLE, "explain": EXPLAIN, "triptych": TRIP,
+              "sections": {"title": TITLE, "explain": EXPLAIN, "panels": TRIP,
                            "single": SINGLE, "credits": CREDITS},
               "single_order": SINGLE_ORDER, "tones": film.TONES,
               "tones_from": str(args.tones_from), "store": args.store, "crf": args.crf,
@@ -639,13 +507,7 @@ if __name__ == "__main__":
         run.ledger.record("model", kind="selection",
                           note=f"runs/unet_7ch_scratch on {args.sample} (fp32, CPU): real "
                                "input planes, six most varied maps per stage, probabilities")
-        run.ledger.record("filament-example", kind="selection",
-                          note=f"MAGFiLO training image {GONG_SAMPLE}: the GONG H-alpha JPEG "
-                               "masked to the disk (NSO's overlays lie outside it), each "
-                               "annotator's polygons on it; the paired AIA 304 frame from "
-                               "magfilo_v1 with the polygons as stored (corrected onto AIA); "
-                               "the ensemble's stored daily prediction for the filament tile")
-        run.ledger.record("triptych", kind="selection",
+        run.ledger.record("panels", kind="selection",
                           note="film.render (JSOC synoptic stacks), the cycle25 film's tones")
         run.ledger.record("single", kind="selection",
                           note="hires.Hires: Helioviewer 4096 px JP2s, QUALITY-excluded or "

@@ -12,14 +12,94 @@ SolarSight has two goals:
    feature maps, views of model uncertainty, and an interactive atlas of observed features.
 
 > **Status:** data ingest, preprocessing, training and evaluation work end to end for coronal
-> holes and active regions (SCSS-Net labels) and filaments (MAGFiLO labels). Where the models
-> stand and what limits them: `notes/TrainingStatus.md`. See
-> [Project status](#project-status).
+> holes and active regions (SCSS-Net labels). Where the models stand and what limits them:
+> `notes/TrainingStatus.md`. See [Project status](#project-status).
+> A filament model (MAGFiLO labels) was built and then removed on 2026-12-06: it did not make
+> the coronal-hole model more accurate (`notes/ProjectReport.md` §12.2). Its code, configs and
+> run records are in git history at commit 640dbc0.
+
+---
+
+## Quick start: coronal holes for any date
+
+```bash
+pip install "git+https://github.com/rocketjetpack/SolarSight.git"
+```
+
+```python
+import solarsight
+
+result = solarsight.detect("2024-12-19 00:00")  # nearest AIA images in all 7 EUV channels
+print(result)
+# Detection(2024-12-19 00:00:06 UT, 7/7 channels; SCSS-Net convention: 1 hole, 9,417 MSH;
+#           NSSC convention: 1 hole, 9,967 MSH; overlap 0.91)
+
+result.holes()     # one row per hole: lat, lon, Carrington lon, area (MSH), mean probability
+result.plot()      # AIA 193 Å with both outlines
+result.masks["coronal_hole"]   # boolean 512 x 512 mask, north up, disk centred
+result.save("2024-12-19.npz")  # probabilities, masks, image, metadata
+```
+
+The model outlines coronal holes in two labelling conventions:
+- `coronal_hole`: as SCSS-Net's labellers drew them;
+- `coronal_hole_nssc`: as NSSC's forecasters do.
+
+`overlap` is the intersection over union of the two outlines. The outlines are predictions,
+not observations.
+
+**Many times.** Pass a list. A time with no images is skipped with a warning.
+
+```python
+import pandas as pd
+
+results = solarsight.detect(pd.date_range("2024-12-01", "2024-12-31", freq="D"))
+holes = pd.concat([r.holes().assign(time=r.time) for r in results])
+```
+
+**The steps.** `detect` is three steps, each usable on its own:
+
+```python
+model = solarsight.load_model()             # the trained network; GPU if there is one
+obs = solarsight.fetch("2024-12-19 00:00")  # 7 JPEG 2000 images from Helioviewer
+result = model.predict(obs)
+```
+
+**No GPU needed.** On CPU, one time takes about 1 s once its images are downloaded:
+0.45 s to prepare the 7 images and 0.1–0.5 s for the network, depending on threads. Peak
+memory is about 1.7 GB. These figures were measured on a 32-core workstation.
+
+`examples/coronal_holes.py` does all of this from the command line. It writes a plot per
+time plus `holes.csv` and `summary.csv`:
+
+```bash
+python examples/coronal_holes.py 2024-12-01 --to 2024-12-31 --out ch_december
+```
+
+**What happens to the images.**
+- `fetch` asks [Helioviewer](https://helioviewer.org) for the frame nearest the time in each
+  channel, within `tolerance` (default 1 h).
+- It stores the frames under `~/.cache/solarsight/frames`, about 10 MB per time. A stored
+  frame is never downloaded again. Set `store=` or `$SOLARSIGHT_FRAMES` to keep them
+  elsewhere, and pass `offline=True` to use only stored frames.
+- Each frame is registered and quality-checked by the code that built the training data.
+  It is then normalised with the training lookup tables, which ship inside the model file. A
+  missing or rejected channel goes in as missing, which the model was trained to handle.
+- `result.channels` says what happened to each channel.
+
+**Areas.** Areas are in millionths of the solar hemisphere (MSH), corrected for
+foreshortening. The correction is capped at μ = 0.1, about 84° from disk centre, so areas
+near the limb are lower bounds. Positions are area-weighted centroids.
+
+**Model file.** `load_model()` looks for `solarsight-coronal-holes-v1.pt` (98 MB) in
+`~/.cache/solarsight/models/`. The file is not published yet. In a checkout with the training
+run and cache, `python scripts/export_model.py` writes it there. `load_model` also accepts a
+model file path or a training run directory (`runs/<name>`).
 
 ---
 
 ## Contents
 
+- [Quick start: coronal holes for any date](#quick-start-coronal-holes-for-any-date)
 - [Project status](#project-status)
 - [Repository layout](#repository-layout)
 - [Getting started](#getting-started)
@@ -52,7 +132,8 @@ SolarSight has two goals:
 | Training loop (resumable, TensorBoard) | `src/solarsight/training/`, `scripts/train.py` | Implemented |
 | Evaluation and diagnostics | `src/solarsight/analysis/`, `scripts/compare_runs.py`, `scripts/diagnose_runs.py` | Implemented |
 | Inference on unlabelled dates | `scripts/daily_inference.py` (`analysis.diagnostics.predict`) | Implemented |
-| MAGFiLO filament labels and cache | `src/solarsight/data/magfilo.py`, `src/solarsight/preprocessing/filament_cache.py` | Implemented |
+| Public API: `solarsight.detect(time)`, model files | `src/solarsight/inference.py`, `scripts/export_model.py`, `examples/` | Implemented; model file not yet published, live fetching untested |
+| Coronal-hole tracking (identity from first detection) | — | Planned |
 | Visualization: network diagram, activations, overlays | `src/solarsight/visualization/` | Implemented |
 | Data-art toolkit | `src/solarsight/art/`, `art/` | Implemented |
 | Feature atlas and inference app | `outputs/atlas/` | Not started |
@@ -72,6 +153,8 @@ solarsight/
 │   ├── data.yaml               # Image size, target feature, normalization, splits
 │   ├── model_unet.yaml         # U-Net architecture and encoder
 │   └── train.yaml              # Optimizer and training hyperparameters
+├── examples/
+│   └── coronal_holes.py        # Quick start as a script: detect, plot, holes.csv
 ├── data/                       # Most of this is git-ignored (see below)
 │   ├── sources/scss-net/       # Git submodule: upstream SCSS-Net repository
 │   ├── annotations/            # Generated: validated SolarSight JSON annotations
@@ -88,8 +171,10 @@ solarsight/
 ├── notes/
 │   └── GeneralNotes.md         # Design notes and dated work log
 ├── scripts/
-│   └── convert_scss_net.py     # Bulk SCSS-Net → SolarSight JSON conversion
+│   ├── convert_scss_net.py     # Bulk SCSS-Net → SolarSight JSON conversion
+│   └── export_model.py         # A training run → self-contained model file (load_model)
 ├── src/solarsight/
+│   ├── inference.py            # Public API: fetch, load_model, detect, Detection
 │   ├── data/                   # Ingest, downloads, frame store, dataset
 │   ├── preprocessing/          # Registration, intensity, labels, QC, splits, caches
 │   ├── models/                 # Data contracts and network definitions
@@ -127,10 +212,15 @@ cd SolarSight
 # If you already cloned without submodules:
 git submodule update --init --recursive
 
-# Create the environment and install SolarSight (editable) with its dependencies
+# Create the environment and install SolarSight (editable) with its core dependencies
+# (enough for the quick start: fetch, preprocess, predict, measure, plot)
 uv sync
 
-# Include the development tools (pytest, ruff, mypy, JupyterLab, ...)
+# Training, data curation, the review apps and figures: the research extra
+uv sync --extra research
+
+# Everything, plus the development tools (pytest, ruff, mypy, JupyterLab, ...); dev
+# includes research
 uv sync --extra dev
 ```
 
@@ -334,7 +424,6 @@ uv run python scripts/compare_runs.py                        # runs/*/metrics.js
 | `configs/data.yaml` | 512 px training input, 15 channels (7 EUV + geometry + 7 availability planes), CH + AR outputs with masked loss, channel dropout, augmentation |
 | `configs/model_unet.yaml` | U-Net, ResNet-34 encoder, 15 input channels, 2 output classes, raw logits (checked by `models.unet.load_model_config`) |
 | `configs/train.yaml` | seed 42, batch 16, LR 1e-3 (halved after 12 flat epochs), weight decay 1e-4, bf16 mixed precision, `torch.compile`, channels-last; up to 400 epochs, normally ended by a 30-epoch plateau rule |
-| `configs/data_filament.yaml`, `configs/train_filament*.yaml` | the filament (MAGFiLO) model, selected on boundary-tolerant F1 |
 
 ---
 
@@ -399,7 +488,7 @@ when you make a choice that affects the data or the model.
 - [x] Config-driven model, dataset and training loop (TensorBoard tracking)
 - [x] Coronal-hole segmentation baseline and evaluation
 - [x] Active-region segmentation
-- [x] Filament segmentation (MAGFiLO labels)
+- [x] Filament segmentation (MAGFiLO labels): built, then removed 2026-12-06 (history at 640dbc0)
 - [ ] Visualizations: solar portraits, feature maps, uncertainty maps
 - [ ] Interactive solar atlas and Streamlit inference app
 

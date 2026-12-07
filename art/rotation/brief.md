@@ -54,3 +54,13 @@ Sun, four synoptic frames averaged): 24,100 frames, 13.4 min. Outlines: the mode
 predictions on the daily sweep, carried by rotation. Degradation: none after mid-2020 (the
 official table is flat from 2020-06-01); one tone per channel set from the 2024-25 data.
 Pipeline: `stack.py` (fetch, compose, store month by month) then `film.py` (render, encode).
+
+## Two panels (2026-12-06)
+
+The filament model was removed from the project (it did not make the coronal-hole model more
+accurate: report §12.2; code and runs in git history at 640dbc0), so the film lost its 304 A
+filament panel and became two panels, active regions on 171 A | coronal holes on 193 A,
+centred at the same 1280 px. The reel lost its filament section (GONG H-alpha outlines carried
+onto AIA 304) and its 304 A single-Sun pass (~83 s instead of ~108 s). The filament rows of
+the mapping above and the ensemble under Data are history; renders made before this date show
+three panels.

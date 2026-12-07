@@ -12,8 +12,8 @@ output_root: data/processed
 splits_dir: data/splits
 max_gap_hours: 12
 
-# Month blocks held out per year, on the same 4-year rotation as the CH/AR cache (2012-2015)
-# and the filament cache (2011-2022), extended to 2010, 2023 and 2024. NSSC masks start in
+# Month blocks held out per year, on the same 4-year rotation as the CH/AR cache (2012-2015),
+# extended to 2010-2011 and 2016-2024. NSSC masks start in
 # May 2010 and end in May 2024: 2010 has no validation months with data, 2024 no test months.
 splits:
   buffer_days: 7

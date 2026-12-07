@@ -1,17 +1,17 @@
 """Single-frame mock-ups of presentation styles for the long film, all at one moment.
 
-1  triptych: the film's own frame (film.py's render, the unrolled strip with its history)
+1  the film's own frame (film.py's render, the unrolled strip with its history)
 2  one Sun, full height, the wavelength changing with each rotation: 171 A, a 171 -> 193 A
-   cross-fade, 304 A; and the 171 A frame from Helioviewer's 4096 px JP2 (downsampled) next to
+   cross-fade, 193 A; and the 171 A frame from Helioviewer's 4096 px JP2 (downsampled) next to
    the 1024 px synoptic stack (upsampled), for sharpness
-4a the triptych as the models see it: each channel in grey, each model's probability as a glow
-   in its colour, a faint line at its threshold
-4b a pair: the Sun at 171 A with all three outlines | the models' view alone: the three
-   probability fields as light on black
+4a the film's panels as the models see them: each channel in grey, each model's probability as
+   a glow in its colour, a faint line at its threshold
+4b a pair: the Sun at 171 A with both outlines | the models' view alone: the probability
+   fields as light on black
 
 Probabilities: the daily predictions (scripts/daily_inference.py) carried by differential
 rotation to the frame's time and blended between the two nearest days, as the outlines are;
-masked beyond 1.0 R_sun; filaments faded from 60 to 70 deg from the central meridian.
+masked beyond 1.0 R_sun.
 
     .venv/bin/python art/rotation/mock_styles.py [time] [jp2 directory]
 """
@@ -39,8 +39,8 @@ from solarsight.art.studio import Studio  # noqa: E402
 
 H, W = look.CANVAS_H, look.CANVAS_W
 OUT = "outputs/art/rotation/mockups"
-# the models' thresholds as drawn in these mock-ups (the filament ensemble's is 0.4333)
-THRESHOLDS = {"coronal_hole": 0.4, "active_region": 0.4, "filament": 0.433}
+# the models' thresholds as drawn in these mock-ups
+THRESHOLDS = {"coronal_hole": 0.4, "active_region": 0.4}
 
 
 def setup() -> None:
@@ -122,7 +122,7 @@ def style2(k, mode, from_jp2=None):
     items = [(160, H - 330, look.NAMES[features[0]], 54, look.KEY_TEXT, "regular"),
              (160, H - 260, f"SDO/AIA {wl} Å", 38, look.KEY_DIM, "regular")]
     x = 160
-    for v in look.TRIPTYCH:  # where in the cycle: the current channel bright
+    for v in look.PANELS:  # where in the cycle: the current channel bright
         label = f"{look.VERSIONS[v][0]} Å"
         on = v in versions and weights[versions.index(v)] >= 0.5
         items.append((x, H - 190, label, 32, look.KEY_TEXT if on else "#4a4740", "medium"))
@@ -138,7 +138,7 @@ def style2(k, mode, from_jp2=None):
 def style4a(k):
     canvas = style1(k)  # keeps the band, captions and date; the panels are redrawn
     s = look.PANEL / 1024
-    for i, p in enumerate(look.TRIPTYCH):
+    for i, p in enumerate(look.PANELS):
         wl, features = look.VERSIONS[p]
         v, disk, ft = panel_image(wl, k, look.PANEL)
         img = grey(v, wl)
@@ -148,8 +148,9 @@ def style4a(k):
             img = 1 - (1 - img) * (1 - 0.85 * look.glow_alpha(pr) * c)  # screen: never dims
             line = look.contour(pr, THRESHOLDS[f], 1.6 * s)[..., None]
             img = img * (1 - 0.5 * line) + c * 0.5 * line
-        canvas[look.PANEL_TOP:look.PANEL_TOP + look.PANEL,
-               i * look.PANEL:(i + 1) * look.PANEL] = img * look.edge_fade()[..., None]
+        x = look.panel_left(i)
+        canvas[look.PANEL_TOP:look.PANEL_TOP + look.PANEL, x:x + look.PANEL] = \
+            img * look.edge_fade()[..., None]
     return canvas
 
 
@@ -193,10 +194,10 @@ if __name__ == "__main__":
                                                         "glow": list(look.GLOW)}) as run:
         setup()
         tag = f"{when:%Y-%m-%d}"
-        print(save(style1(k), f"style1-triptych-{tag}"))
+        print(save(style1(k), f"style1-panels-{tag}"))
         print(save(style2(k, "ar-171"), f"style2-171-{tag}"))
         print(save(style2(k, ("fade", "ar-171", "ch-193", 0.5)), f"style2-fade-171-193-{tag}"))
-        print(save(style2(k, "fil-304"), f"style2-304-{tag}"))
+        print(save(style2(k, "ch-193"), f"style2-193-{tag}"))
         if JP2_DIR:
             jp2 = sorted(glob.glob(f"{JP2_DIR}/*AIA_171.jp2"))[0]
             a = style2(k, "ar-171")
@@ -207,7 +208,7 @@ if __name__ == "__main__":
                                    b[y0:y0 + 600, x0:x0 + 800]], axis=1)
             Image.fromarray(np.rint(crop * 255).astype(np.uint8)).save(
                 f"{OUT}/style2-sharpness-1024up-vs-4096-{tag}.png")
-        print(save(style4a(k), f"style4a-glow-triptych-{tag}"))
+        print(save(style4a(k), f"style4a-glow-panels-{tag}"))
         print(save(style4b(k), f"style4b-pair-{tag}"))
         run.ledger.record("mock", kind="note", note="presentation styles, one frame each; "
                           "probabilities carried by rotation and blended between days")

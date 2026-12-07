@@ -2,10 +2,8 @@
 
 Source: the stored daily-sweep predictions (scripts/daily_inference.py) — model predictions on
 unlabelled dates, not labels:
-- coronal holes and active regions: runs/unet_7ch_scratch (512 px, threshold 0.40);
-- filaments: the three-run 1024 px ensemble (mean probability, threshold 0.433), trained with
-  labels only within 70 deg of the central meridian, so its outlines fade out from 60 to 70 deg.
-Each prediction is masked beyond 1.0 R_sun (the training loss radius; the stored maps are raw
+coronal holes and active regions from runs/unet_7ch_scratch (512 px, threshold 0.40). Each
+prediction is masked beyond 1.0 R_sun (the training loss radius; the stored maps are raw
 network output there), upsampled to 2048 px (bilinear on the probability), thresholded,
 cleaned of specks and pinholes under MIN_AREA, and turned into a signed distance field (px,
 negative inside), clipped and lightly smoothed so the contour is sub-pixel smooth.
@@ -42,9 +40,11 @@ SMOOTH = 1.5  # field px
 SOURCES = {  # feature: (prediction file, channel)
     "coronal_hole": ("unet_7ch_scratch", 0),
     "active_region": ("unet_7ch_scratch", 1),
-    "filament": ("filament_1024_ensemble", 0),
 }
-CMD_FADE = {"filament": (60.0, 70.0)}
+# feature: (deg, deg) from the central meridian over which its outlines fade out, for a model
+# trained with labels only near the central meridian (the filament model, labels within 70 deg,
+# faded 60-70, until it was removed on 2026-12-06); none of the current models needs it
+CMD_FADE: dict[str, tuple[float, float]] = {}
 
 
 def smoothstep(e0, e1, x):
@@ -206,7 +206,7 @@ def probability(predictions: list[Prediction], stores: dict, feature: str, t: pd
                 out: Disk) -> np.ndarray:
     """The model's stored probability for ``feature`` at time t on ``out``'s grid, carried by
     rotation and blended between the two nearest predictions as ``distance`` is (0 beyond
-    1.0 R_sun; filaments faded by CMD_FADE). ``stores``: ``load_stores(cache)``."""
+    1.0 R_sun; faded by CMD_FADE). ``stores``: ``load_stores(cache)``."""
     name, channel = SOURCES[feature]
     meta, probs, pos = stores[name]
     size = meta["image_size"]

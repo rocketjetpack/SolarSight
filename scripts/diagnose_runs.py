@@ -46,11 +46,9 @@ from solarsight.analysis.diagnostics import (  # noqa: E402
 )
 from solarsight.data.dataset import build_dataset  # noqa: E402
 
-GALLERY_CHANNELS = {"coronal_hole": (193, 211, 304), "active_region": (171, 193, 94),
-                    "filament": (304, 171, 193)}
-LABEL_COLOR = {"coronal_hole": (0, 230, 255), "active_region": (255, 60, 230),
-               "filament": (60, 255, 120)}
-LABEL_COLOR_NAME = {"coronal_hole": "cyan", "active_region": "magenta", "filament": "green"}
+GALLERY_CHANNELS = {"coronal_hole": (193, 211, 304), "active_region": (171, 193, 94)}
+LABEL_COLOR = {"coronal_hole": (0, 230, 255), "active_region": (255, 60, 230)}
+LABEL_COLOR_NAME = {"coronal_hole": "cyan", "active_region": "magenta"}
 PRED_COLOR = (255, 220, 0)
 OBJECT_COLOR = (255, 40, 40)
 ROWS_PER_SHEET = 10
@@ -217,7 +215,7 @@ def diagnose(name: str) -> tuple[pd.DataFrame, dict]:
         result["features"][feature] = summary
 
         # Gallery: the largest unmatched objects above the SPoCA minimum size.
-        minimum = SPOCA_MIN_AREA_ARCSEC2.get(feature, 0.0)  # SPoCA has no filament class
+        minimum = SPOCA_MIN_AREA_ARCSEC2.get(feature, 0.0)  # no SPoCA floor for other features
         for kind, side in (("extra", "pred"), ("missed", "label")):
             pick = feature_objs[(feature_objs["kind"] == side) & ~feature_objs["matched"]
                                 & (feature_objs["area_arcsec2"] >= minimum)]
@@ -280,7 +278,7 @@ def pairwise_rows(per_image: pd.DataFrame) -> pd.DataFrame:
 def figures(summary: pd.DataFrame, per_image: pd.DataFrame, results: dict, fig_dir: Path):
     fig_dir.mkdir(parents=True, exist_ok=True)
     feats = ["coronal_hole", "active_region"]
-    short = {"coronal_hole": "CH", "active_region": "AR", "filament": "FIL"}
+    short = {"coronal_hole": "CH", "active_region": "AR"}
 
     # 1. Tolerance curves.
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.5), sharey=True)

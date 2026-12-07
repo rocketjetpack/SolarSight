@@ -5,31 +5,40 @@ build-backend = "hatchling.build"
 [project]
 name = "solarsight"
 version = "0.1.0"
-description = "Solar image segmentation and scientific visualization"
+description = "Coronal holes in SDO/AIA images: fetch, segment and measure, plus the research code behind the model"
 readme = "README.md"
 requires-python = ">=3.11,<3.13"
 license = { text = "MIT" }
 
+# Core: what `import solarsight; solarsight.detect(...)` needs (fetch, preprocess, predict,
+# measure, plot). Training, data curation, apps and figures need the `research` extra.
 dependencies = [
     "numpy>=1.26",
     "scipy>=1.12",
     "pandas>=2.2",
     "pyarrow>=15.0",
     "matplotlib>=3.8",
-    "plotly>=5.20",
     "opencv-python-headless>=4.9",
-    "scikit-image>=0.22",
-    "scikit-learn>=1.4",
     "astropy>=6.0",
     "sunpy>=6.0",
-    "drms>=0.7",
     "torch>=2.6",
     "torchvision>=0.21",
     "segmentation-models-pytorch>=0.3.3",
-    "albumentations>=1.4",
     "tqdm>=4.66",
     "pyyaml>=6.0",
     "pydantic>=2.6",
+    "requests>=2.32",
+    "urllib3>=2.0",
+    "pillow>=10.0",
+]
+
+[project.optional-dependencies]
+research = [
+    "plotly>=5.20",
+    "scikit-image>=0.22",
+    "scikit-learn>=1.4",
+    "drms>=0.7",
+    "albumentations>=1.4",
     "streamlit>=1.32",
     "tensorboard>=2.16",
     "mlflow>=2.10",
@@ -38,16 +47,12 @@ dependencies = [
     "requests-file==3.0.1",
     "requests-toolbelt==1.0.0",
     "zeep==4.3.3",
-    "requests>=2.32",
-    "urllib3>=2.0",
-    "pillow>=10.0",
     "aiapy>=0.10.2",
     "graphviz>=0.20",
     "tifffile>=2024.1",
 ]
-
-[project.optional-dependencies]
 dev = [
+    "solarsight[research]",
     "jupyterlab>=4.1",
     "ipykernel>=6.29",
     "pytest>=8.0",

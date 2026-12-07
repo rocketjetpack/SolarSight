@@ -1,20 +1,19 @@
-"""Render a long triptych film from stacks (stack.py) and the models' daily predictions.
+"""Render a long two-panel film from stacks (stack.py) and the models' daily predictions.
 
 Per film frame k (time EPOCH + k*DT), each panel (active regions on 171 A | coronal holes on
-193 A | filaments on 304 A) comes from its stack: log10 DN/s minus log10 of the aiapy V10
+193 A) comes from its stack: log10 DN/s minus log10 of the aiapy V10
 degradation factor (flat after June 2020, as in the current JSOC table: no correction after
 that), one tone curve per channel for the whole film, AIA's false colour, the model's outlines
 (daily predictions carried by differential rotation; outline fields cached on disk).
 16:9 canvas (3840 x 2160; the 3:1 strip was awkward to display): panels side by side at 1280
-px (data upsampled 1.25x, cubic, in log intensity; outlines and text drawn at final size),
-edges faded, captions in the band below, the date and time above; plus a 1080p copy. Frames
+px, centred (data upsampled 1.25x, cubic, in log intensity; outlines and text drawn at final
+size), edges faded, captions in the band below, the date and time above; plus a 1080p copy. Frames
 are dithered to 8 bits in the workers and piped to ffmpeg, one H.264 segment per month
 (resumable: finished segments are kept), then joined without re-encoding.
 
 Tone (--tone-start/--tone-end, default the film's span): from the stacks' disk percentiles,
 by the pilot's choices relative to the disk's 0.5% and 99.9% points:
-171: (p0.5 - 0.24, p99.9 + 0.01, 1.4); 193: (p0.5, p99.9 + 0.06, 1.5);
-304: (p0.5 - 0.25, p99.9 + 0.11, 1.4).
+171: (p0.5 - 0.24, p99.9 + 0.01, 1.4); 193: (p0.5, p99.9 + 0.06, 1.5).
 --tones-from <run.json> reuses an earlier run's tones instead (the sample shifts whenever a
 stack's observed/filled frames change, e.g. after a repair, and the tones key the segments).
 A frame missing from a stack (no data within 12 h either side) holds that panel's last frame.
@@ -48,8 +47,8 @@ from solarsight.art.export import quantize  # noqa: E402
 from solarsight.art.extremes import degradation_by_day  # noqa: E402
 from solarsight.art.studio import Studio  # noqa: E402
 
-RULES = {171: (-0.24, 0.01, 1.4), 193: (0.0, 0.06, 1.5), 304: (-0.25, 0.11, 1.4)}
-PANELS = look.TRIPTYCH
+RULES = {171: (-0.24, 0.01, 1.4), 193: (0.0, 0.06, 1.5)}
+PANELS = look.PANELS
 WLS = sorted({look.VERSIONS[p][0] for p in PANELS})
 SIZE = 1024
 ROOT = Path("data/processed/rotation")
@@ -109,8 +108,8 @@ def setup(start, end, *, clock: str = "30fps-30s", root: Path = ROOT, tape_start
     for wl in WLS:
         DEG[wl] = degradation_by_day(wl, first, END)
     if tones_from:
-        TONES.update({int(wl): tuple(v) for wl, v in
-                      json.loads(Path(tones_from).read_text())["params"]["tones"].items()})
+        saved = json.loads(Path(tones_from).read_text())["params"]["tones"]
+        TONES.update({int(wl): tuple(v) for wl, v in saved.items() if int(wl) in WLS})
     else:
         TONES.update(tones(tone_start, tone_end))
     CAPTIONS = look.captions([look.VERSIONS[p] for p in PANELS])
@@ -231,8 +230,9 @@ def build_tape(workers: int = 24) -> None:
 
 
 def render(k: int) -> bytes:
-    """One 16:9 frame: three panels at PANEL px (the 1024 px data upsampled, cubic, in log
-    intensity; outlines drawn at the panel's size), edges faded, captions below, date above."""
+    """One 16:9 frame: the panels at PANEL px, centred (the 1024 px data upsampled, cubic, in
+    log intensity; outlines drawn at the panel's size), edges faded, captions below, date
+    above."""
     t = EPOCH + k * DT
     s = look.PANEL / SIZE
     canvas = np.zeros((look.CANVAS_H, look.CANVAS_W, 3), np.float32)
@@ -244,7 +244,8 @@ def render(k: int) -> bytes:
                    disk.radius * s)
         img = look.overlay(look.tone(v, wl, TONES[wl], DETAIL.get(wl, 0.0), big, s),
                            EPOCH + used * DT, big, features, PREDICTIONS, scale=s)
-        canvas[look.PANEL_TOP:look.PANEL_TOP + look.PANEL, i * look.PANEL:(i + 1) * look.PANEL] = \
+        x = look.panel_left(i)
+        canvas[look.PANEL_TOP:look.PANEL_TOP + look.PANEL, x:x + look.PANEL] = \
             img * look.edge_fade()[..., None]
     canvas[look.PANEL_TOP + look.PANEL:] = CAPTIONS[1]
     if BAND:
@@ -311,7 +312,7 @@ def main() -> None:
     parser.add_argument("--workers", type=int, default=24)
     parser.add_argument("--crf", type=int, default=16)
     parser.add_argument("--detail", default="", help="local detail per channel, e.g. "
-                        "'171=0.3,193=0.3,304=0.2' (default none)")
+                        "'171=0.3,193=0.3' (default none)")
     parser.add_argument("--tape-start", help="where the unrolled strip begins (default "
                         "--start; earlier gives a test segment the full film's history)")
     args = parser.parse_args()

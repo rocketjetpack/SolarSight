@@ -11,8 +11,6 @@ Run from the repository root:
         --learning-rate 1e-4                                          # fine-tune another run
     python scripts/train.py --name scss_nssc_heads \
         --data-config configs/data_scss_nssc_heads.yaml               # SCSS-Net + NSSC at once
-    python scripts/train.py --name filament_cldice --data-config configs/data_filament.yaml \
-        --train-config configs/train_filament.yaml --region-loss filament=cldice
 
 Each run writes runs/<name>/ (config, TensorBoard events, checkpoints, metrics.json).
 Watch training:   tensorboard --logdir runs        (VS Code forwards the port)
@@ -38,7 +36,7 @@ parser.add_argument("--train-config", type=Path, default=Path("configs/train.yam
 parser.add_argument("--encoder", help="encoder name, e.g. resnet34")
 parser.add_argument("--encoder-weights", help="'imagenet' or 'none'")
 parser.add_argument("--features", nargs="+",
-                    choices=["coronal_hole", "active_region", "filament"])
+                    choices=["coronal_hole", "active_region"])
 parser.add_argument("--wavelengths", type=int, nargs="+", help="input channels to use")
 parser.add_argument("--image-size", type=int)
 parser.add_argument("--epochs", type=int, help="maximum epochs (training usually stops earlier)")
@@ -54,7 +52,7 @@ parser.add_argument("--loss-weighting", choices=["pixels", "outputs"],
                     help="how outputs share the loss: by their share of labels, or equally")
 parser.add_argument("--region-loss", nargs="+", metavar="OUTPUT=KIND",
                     help="region term per output: dice, tolerant_dice or cldice "
-                         "(e.g. filament=cldice; unlisted outputs keep the config's)")
+                         "(e.g. coronal_hole=tolerant_dice; unlisted outputs keep the config's)")
 parser.add_argument("--no-compile", action="store_true", help="don't torch.compile the model")
 parser.add_argument("--limit", type=int, help="use only the first N training samples")
 parser.add_argument("--no-eval", action="store_true", help="skip the final evaluation")
@@ -108,7 +106,7 @@ if args.region_loss:
     pairs = [item.split("=", 1) for item in args.region_loss]
     if any(len(pair) != 2 or pair[1] not in get_args(RegionLoss) for pair in pairs):
         parser.error(f"--region-loss takes OUTPUT=KIND pairs, KIND one of "
-                     f"{get_args(RegionLoss)}, e.g. filament=cldice")
+                     f"{get_args(RegionLoss)}, e.g. coronal_hole=tolerant_dice")
     train_updates["region_loss"] = {**train_config.region_loss, **dict(pairs)}
 data_updates = {k: v for k, v in data_updates.items() if v is not None}
 train_updates = {k: v for k, v in train_updates.items() if v is not None}

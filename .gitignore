@@ -47,10 +47,10 @@ runs/*/*
 # Interrupted atomic writes (checkpoints)
 *.partial
 
-# Third-party MAGFiLO download (CC BY-NC 4.0, 65 MB; scripts/fetch_magfilo.py re-fetches it
-# with checksums); keep the provenance record
-data/sources/magfilo/*
-!data/sources/magfilo/provenance.json
+# Third-party MAGFiLO download (CC BY-NC 4.0, 65 MB), kept locally as raw data. The filament
+# work that used it was removed on 2026-12-06; its fetch script and provenance record are in
+# git history at 640dbc0
+data/sources/magfilo/
 
 # Tool caches and local logs
 .pytest_cache/

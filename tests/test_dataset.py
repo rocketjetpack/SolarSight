@@ -179,12 +179,12 @@ def test_every_output_needs_a_cache_that_labels_it(cache, tmp_path):
     from solarsight.data.dataset import build_dataset
 
     other = _ch_only_cache(tmp_path / "nssc")
-    with pytest.raises(ValueError, match="Unknown feature 'filament'"):
-        build_dataset(config(cache=str(cache), features=["coronal_hole", "filament"],
+    with pytest.raises(ValueError, match="Unknown feature 'sunspot'"):
+        build_dataset(config(cache=str(cache), features=["coronal_hole", "sunspot"],
                              extra_caches=[{"cache": str(other)}]), "train")
     with pytest.raises(ValueError, match="rename names features it doesn't have"):
         build_dataset(config(cache=str(cache), extra_caches=[
-            {"cache": str(other), "rename": {"filament": "filament_b"}}]), "train")
+            {"cache": str(other), "rename": {"sunspot": "sunspot_b"}}]), "train")
     with pytest.raises(ValueError, match="both train output"):
         build_dataset(config(cache=str(cache), extra_caches=[
             {"cache": str(other), "rename": {"active_region": "coronal_hole"}}]), "train")

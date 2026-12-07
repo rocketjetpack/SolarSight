@@ -14,8 +14,7 @@ unchanged. Differences from a training cache:
 
 ``rescale_daily_cache`` brings a daily cache built before per-frame byte scalings (the
 first Helioviewer files, June 2010 - January 2011, are scaled differently; see
-``intensity``) up to date without re-registering any frame; also a filament cache
-(``filament_cache``), whose frames are registered by the same code.
+``intensity``) up to date without re-registering any frame.
 """
 
 from __future__ import annotations
@@ -69,17 +68,24 @@ def register_sample_frames(
     split: str | list[str],
     workers: int = 16,
     progress: bool = False,
+    check_inversion: bool = True,
 ) -> tuple[pd.DataFrame, np.ndarray]:
     """Register every sample's frames into ``images_path`` (an (N, C, S, S) uint8 .npy,
     created here) with the training worker and QC rules. Returns the frames table (one row
-    per frame, with QC flags and exclusions) and the on-disk byte histograms."""
+    per frame, with QC flags and exclusions) and the on-disk byte histograms.
+
+    ``check_inversion=False`` skips the inversion ratio (NaN in the table, so no
+    ``inversion_outlier`` flag). It decodes each frame a second time at full resolution, 85% of
+    the registration time. Its flag excludes nothing, and it compares frames with the median of
+    their batch."""
     size = config.cache_size
     np.lib.format.open_memmap(images_path, mode="w+", dtype=np.uint8,
                               shape=(len(frames_per_sample), len(wavelengths), size, size))
     tasks = [(i, c, w, f[w]) for i, f in enumerate(frames_per_sample)
              for c, w in enumerate(wavelengths) if w in f]
     store_root = config.paths.frame_store
-    results = _run_workers(tasks, (str(images_path), str(store_root), size), workers, progress)
+    results = _run_workers(tasks, (str(images_path), str(store_root), size, check_inversion),
+                           workers, progress)
     order = sorted(range(len(results)), key=lambda k: (results[k][0]["sample_index"],
                                                       results[k][0]["channel_index"]))
     frames = pd.DataFrame([results[k][0] for k in order])
@@ -237,7 +243,7 @@ def rescale_daily_cache(
     workers: int = 8,
     overwrite: bool = False,
 ) -> Path:
-    """A copy of the daily or filament cache ``source_dir`` with each frame's byte scaling
+    """A copy of the daily cache ``source_dir`` with each frame's byte scaling
     read from its file (``intensity.frame_scaling``) and the frame QC redone, without
     re-registering any frame.
 
@@ -247,18 +253,14 @@ def rescale_daily_cache(
     theirs: the same function with the same scaling), and every frame's flags and
     exclusions redone by the build's QC function, so ``unknown_byte_scaling`` frames become
     unavailable. Model predictions stored in the source (predictions_*) are not copied:
-    they were made from the old inputs.
-
-    A filament cache keeps its samples, splits, labels and annotator votes (label_votes.json);
-    its report keeps the label statistics, with the frame counts redone. A labelled sample
-    left with no channel would have to be excluded, which only a rebuild does: that raises."""
+    they were made from the old inputs."""
     source_dir, out_dir = Path(source_dir), Path(out_dir)
     if out_dir.exists() and not overwrite:
         raise FileExistsError(f"{out_dir} exists; pass overwrite=True to rebuild it")
     meta = json.loads((source_dir / "preprocess_config.json").read_text())
     kind = meta.get("kind")
-    if kind not in ("daily", "filament"):
-        raise ValueError(f"{source_dir} is not a daily or filament cache")
+    if kind != "daily":
+        raise ValueError(f"{source_dir} is not a daily cache")
     wavelengths = list(meta["wavelengths"])
     frames = pd.read_parquet(source_dir / "frames.parquet")
     samples = pd.read_parquet(source_dir / "samples.parquet")
@@ -291,12 +293,6 @@ def rescale_daily_cache(
                             index=samples.index)
     samples = samples.drop(columns=[c for c in channels.columns if c in samples.columns])
     samples = pd.concat([samples, channels], axis=1)
-    if kind == "filament":
-        available = samples[[f"available_{w}" for w in wavelengths]].any(axis=1)
-        lost = samples.split.ne("excluded") & ~available
-        if lost.any():
-            raise ValueError(f"{int(lost.sum())} labelled samples have no channel left (e.g. "
-                             f"{samples.sample_id[lost].iloc[0]}); rebuild the cache instead")
 
     tmp = partial_dir(out_dir)
     for name in ("images.npy", "frames_hist.npy"):
@@ -314,23 +310,7 @@ def rescale_daily_cache(
         "byte_scaling": "per frame from each file's header (intensity.frame_scaling)",
     })
     atomic_write(tmp / "preprocess_config.json", json.dumps(meta, indent=2).encode())
-    if kind == "daily":
-        _write_report(tmp, samples, frames, wavelengths)
-    else:
-        report = json.loads((source_dir / "report.json").read_text())
-        excluded = frames[frames.excluded != ""]
-        usable = samples[samples.split.ne("excluded")]
-        report.update({
-            "frames": len(frames), "frames_excluded": int(len(excluded)),
-            "frame_exclusion_reasons": excluded.excluded.str.split(";").explode()
-            .value_counts().to_dict(),
-            "all_channels_available": int(usable[[f"available_{w}" for w in wavelengths]]
-                                          .all(axis=1).sum()),
-            "frames_by_scaling": {k or "standard": int(v)
-                                  for k, v in frames["scale_kind"].value_counts().items()},
-            "rescaled_from": str(source_dir),
-        })
-        atomic_write(tmp / "report.json", json.dumps(report, indent=2, default=str).encode())
+    _write_report(tmp, samples, frames, wavelengths)
     publish(tmp, out_dir)
     return out_dir
 

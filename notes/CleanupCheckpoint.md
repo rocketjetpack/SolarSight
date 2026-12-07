@@ -62,6 +62,15 @@ been reviewed.
 
 A helper agent was consolidating the Helioviewer/MAGFiLO fetch code when the work was paused.
 
+**2026-12-06:** the filament work was removed (history at 640dbc0). So the MAGFiLO/GONG parts
+of this section no longer apply: `data/label_frames.py`, `stored_records`, the
+`fetch_magfilo*`, `convert_magfilo` and `measure_magfilo_alignment` scripts are gone, and the
+`magfilo_gong.jsonl` comparison and the MAGFiLO fetcher checks (items 2, 3(1) and 3(5)) are
+moot. Items 1–4 still stand for `fetching.py`, `daily_frames.py`, `scss_net_images.py`,
+`download.py`, `fetch_helioviewer_jp2.py` and `fetch_aia_synoptic.py`. In §1, the rows and
+notes that name `filament_cache`, `gong`, `label_alignment` or the filament scripts describe
+code that no longer exists.
+
 - **New:** `src/solarsight/data/fetching.py` (`load_latest`, `stored_records`, `drop_incomplete_final_line`, `run_lock`, `is_complete`, `fetch_frame`, `run_fetches`, `SweepStats`, `RunAborted`) and `tests/test_fetching.py`.
 - **Modified:**
   - `data/daily_frames.py`, `data/label_frames.py`, `data/scss_net_images.py`, and `data/download.py` (`per_thread`).

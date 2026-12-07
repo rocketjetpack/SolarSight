@@ -6,6 +6,18 @@
 and the art briefs and journals. Numbers were read from files on disk; where a number in the
 notes disagrees with the files, §18 says so.*
 
+*Updated 2026-12-06: **the filament work was removed from the repository** (why: §1, last
+results bullet; §12.2 follow-up; §17 item 5). The MAGFiLO/GONG ingest, the filament cache and
+model code, their scripts, configs, notebooks and tests, the general CH/AR/filament model, the
+three CH analyses that used filament predictions (§12.1, §12.2, §12.2 follow-up), and the run
+records of every filament and general run are in git history at commit 640dbc0. Their
+checkpoints, caches and outputs were deleted; the raw downloads were kept
+(`data/sources/magfilo/`, `data/raw/gong/`). The filament sections below (§5.2–5.4, 7.5, 11.3,
+11.7, 11.8, 12.1–12.4) stay as the record; files they name that no longer exist are in that
+commit. The generic pieces built for filaments stay in the code: annotator votes as soft
+targets, the central-meridian label mask, boundary-tolerant metrics, per-output selection
+metrics, output weighting, tolerant Dice and clDice.*
+
 This is a source document, not the report. It collects what was done, why, and what came out,
 with enough detail and file references to write from and to check claims. It is organised
 in pipeline order: goals → data → acquisition → preprocessing → model → training → evaluation
@@ -53,7 +65,8 @@ follow.
 SolarSight trains a U-Net to segment solar coronal holes, active regions and filaments in
 full-disk images from the Atmospheric Imaging Assembly (AIA) on NASA's Solar Dynamics
 Observatory (SDO). It then turns the detections, and the model itself, into scientific
-visualisations and artworks. The work ran from 2026-11-11 to 2026-12-03.
+visualisations and artworks. The work ran from 2026-11-11 to 2026-12-06. The filament part
+was removed at the end (last results bullet below).
 
 - **Data.**
   - Inputs are seven AIA extreme-ultraviolet (EUV) channels (94, 131, 171, 193, 211, 304,
@@ -118,6 +131,16 @@ visualisations and artworks. The work ran from 2026-11-11 to 2026-12-03.
   - **SCSS-only models extrapolate unpredictably to solar minimum.** On 2019 NSSC labels the
     five SCSS-specialist seeds score 0.22–0.60, while within their 2012–2015 training years
     the seeds' SD is 0.007. Models trained across 2010–2024 are stable there.
+  - **Filament work removed (2026-12-06).** Filaments were added so the CH model would stop
+    calling filament channels coronal holes. Measured afterwards (§12.2 follow-up):
+    - joint SCSS-Net + NSSC training had already cut those false detections by about 80%
+      (1.4% → 0.25% of predicted CH area on SCSS test frames, five seeds each);
+    - adding filaments cut nothing further (0.36%);
+    - vetoing CH detections that touch a filament lowers CH IoU.
+
+    With no CH benefit, the filament model, the general model and the analyses that used
+    filament predictions were removed (code and run records at 640dbc0). The filament
+    results above are the record of that work.
 - **Input problems found and fixed along the way:**
   - SCSS-Net polygons sit about (−10, +5) px off their features at 4096 px; corrected
     globally.
@@ -195,6 +218,8 @@ session log. All dates are 2026.
 | 12-02 | This source document. Seed study: 14 new runs give five seeds per arm (SCSS specialist, NSSC specialist retrained on `nssc_v2`, two-output and shared combined models). Cross-evaluation v4 and `scripts/compare_seeds.py` (§11.6). |
 | 12-03 | Training times of all runs (§9.6). Two-output model demo notebook. Temporal-context check: averaging neighbouring days doesn't help (§12.7). Data-loading profile: CPU-bound, not storage-bound (§9.4). Discussion of a general CH/AR/filament model (§17). MAGFiLO cache rescaled (`magfilo_v2`). Per-output selection score; five seeds of the general model (`general_s42..46`, §11.7): coronal holes equal the specialists, filaments trail by 0.057 tolerant F1. NumPy huge-page stalls found and switched off (§9.4). |
 | 12-04 | Loss options in the trainer (output weighting, tolerant Dice, clDice; §9.1). Encoder benchmark (§8.1). 14-run sweep (§11.8): tolerant Dice +0.037 tolerant F1 on filaments but 15% thinner; clDice worse; EfficientNetV2-S equals ResNet-34, ConvNeXt-Tiny worse; equal output weights recover ~30% of the general model's filament gap. |
+| 12-06 | Filament work removed (§1). Agreement film refined in 30 s 4K tests: afterglow, push-in, textured Sun, and a framed layout with a live overlap readout (§14.3). |
+| 12-07 | Public API: `import solarsight; solarsight.detect(time)` (§13.1). It fetches the 7 channels, preprocesses exactly as in training (bit-identical inputs) and runs the combined model; about 1 s per time on CPU once downloaded. Lean core dependencies, with a `research` extra. Full 4K agreement film rendered (10.7 h, §14.3). Coronal-hole tracking measured and planned (§17 item 9). |
 
 ---
 
@@ -312,6 +337,9 @@ channels or EUV waves.
 | `daily_v2` | 11-30 | `daily_v1` with early-2010 files re-decoded (image bytes hard-linked) | all "daily" |
 | `nssc_v1` | 11-29 | NSSC masks on `daily_v1` frames | 2,216 / 604 / 485 / 276 / 2,367 (no mask) |
 | **`nssc_v2`** | 11-30 | NSSC masks on `daily_v2` frames (same ids and splits) | **2,216 / 604 / 485 / 276 / 2,367** |
+
+`magfilo_v1` and `magfilo_v2` were deleted on 2026-12-06 with the filament work. They can be
+rebuilt from the raw MAGFiLO archive and GONG images with the code at 640dbc0.
 
 Labels per split in `scss_net_v2`:
 
@@ -1360,6 +1388,8 @@ independent evidence (§11.4, §12).
 
 ### 11.3 Filaments (MAGFiLO labels, EUV inputs)
 
+*Removed 2026-12-06 with the rest of the filament work (code, configs and run records in git history at 640dbc0); kept here as the record.*
+
 | Stage | Change | Test tolerant F1 |
 |---|---|---|
 | First model (512) | soft Dice, whole disk, lr 1e-3 | 0.567 |
@@ -1629,6 +1659,8 @@ effects claimed.
 
 ### 11.7 One general model: CH, AR and filaments (2026-12-03)
 
+*Removed 2026-12-06 with the rest of the filament work (code, configs and run records in git history at 640dbc0); kept here as the record.*
+
 Setup in §8.3 and §9.2. Five seeds, `general_s42..46`, at 512 px. Test scores, mean ± SD over
 seeds, each output on its own label set (`metrics.json` `by_source`):
 
@@ -1669,6 +1701,11 @@ AR 0.4–0.7, filament 0.3–0.5.
   (§11.8).
 
 ### 11.8 Loss and encoder variants (2026-12-04)
+
+*The runs here (filament specialists and the general model) and the sweep script were removed
+2026-12-06 with the filament work (run records at 640dbc0; the local sweep logs were deleted).
+The loss options stay in the code (`segmentation_loss`: output weighting, tolerant Dice,
+clDice), as do the encoder benchmark's conclusions.*
 
 One sweep of 14 runs (`logs/loss_sweep.sh`, 12-04 13:30–18:54, four at a time). It asked
 three questions:
@@ -1754,7 +1791,8 @@ Best epochs 110/127 and 104/109. The filament area ratio is 1.18, against 1.03�
 
 ### 12.1 Many "false positive" coronal holes are filament channels
 
-`scripts/check_filament_ch_overlap.py` → `outputs/analysis/filament_ch_overlap/`.
+`scripts/check_filament_ch_overlap.py` → `outputs/analysis/filament_ch_overlap/` (both
+removed 2026-12-06: the script is at 640dbc0).
 
 The CH model's detections on SCSS validation and test frames (threshold 0.4, components
 ≥20 px at 512, within 70°) are split into "matched" (overlapping a labelled CH, 413) and
@@ -1774,7 +1812,9 @@ The CH model's detections on SCSS validation and test frames (threshold 0.4, com
 ### 12.2 Magnetic test of disputed detections
 
 `scripts/fetch_hmi_magnetograms.py`, `scripts/check_disputed_ch_magnetic.py` →
-`outputs/analysis/disputed_ch_magnetic/`.
+`outputs/analysis/disputed_ch_magnetic/`. The check script and its outputs were removed
+2026-12-06 (it used the filament model's masks; script at 640dbc0); the fetch script and the
+magnetograms (`data/raw/hmi_m45s/`) stay.
 
 **Method.**
 - Coronal holes sit on one dominant polarity; filament channels sit on polarity inversion
@@ -1818,7 +1858,8 @@ The CH model's detections on SCSS validation and test frames (threshold 0.4, com
 **Follow-up (2026-12-06): did adding filaments fix this?** Filaments were added to the
 project to cut these false detections.
 
-`scripts/check_ch_filament_confusion.py` → `outputs/analysis/ch_filament_confusion/`.
+`scripts/check_ch_filament_confusion.py` → `outputs/analysis/ch_filament_confusion/` (both
+removed 2026-12-06 after this result; the script is at 640dbc0).
 - **Frames:** SCSS test (90 frames with CH labels) and NSSC test (485 frames), restricted to
   the disk within 70°. Detections are the §12.1 components (≥20 px).
 - **Filament marker:** fixed for every CH model, the tolerant-Dice filament ensemble (§11.8).
@@ -1859,6 +1900,8 @@ On NSSC frames the rate is 0.03–0.08% for every arm, the NSSC specialist inclu
 
 ### 12.3 What the filament model responds to
 
+*Removed 2026-12-06 with the rest of the filament work (code, configs and run records in git history at 640dbc0); kept here as the record.*
+
 `scripts/probe_filament_model.py` → `outputs/analysis/filament_model_probes/`. 1024 px
 three-seed ensemble, 177 test frames, micro tolerant F1 0.707.
 
@@ -1887,6 +1930,8 @@ three-seed ensemble, 177 test frames, micro tolerant F1 0.707.
     positives along coronal-hole edges are therefore plausible; untested.
 
 ### 12.4 Filament pseudo-labels on SCSS frames
+
+*Removed 2026-12-06 with the rest of the filament work (code, configs and run records in git history at 640dbc0); kept here as the record.*
 
 `scripts/check_filament_pseudolabels.py`. 68 SCSS frames with a held-out MAGFiLO observation
 within 12 h; annotators' polygons are differentially rotated to the SCSS time.
@@ -2013,6 +2058,72 @@ All cover 5,948 days (2010-06-02 → 2026-11-21).
   15 days exceed 1 h.
 - The `daily_v1` filament predictions for 2010 come from the old inputs.
 
+### 13.1 The public API (`import solarsight`, 12-07)
+
+```python
+import solarsight
+result = solarsight.detect("2024-12-19 00:00")  # fetch 7 channels, preprocess, predict
+result.holes(); result.plot(); result.save("x.npz")
+```
+
+**Parts:**
+- `src/solarsight/inference.py`:
+  - `fetch`, from Helioviewer into a frame store, or `offline=True`;
+  - `load_model`, which takes a name, a model file or a run directory;
+  - `Model.predict`;
+  - `detect`;
+  - `Detection`: masks, overlap, holes, summary, plot, save.
+- `examples/coronal_holes.py`: the same from the command line.
+- `scripts/export_model.py`: writes a run as one model file.
+
+**The model file** `solarsight-coronal-holes-v1.pt`, from `scss_nssc_heads_s42`, epoch 51:
+- 98 MB; SHA-256 `7d992b5e…bda9c30`.
+- It loads with `torch.load(weights_only=True)`.
+- It holds the weights, the data config, the thresholds and the training cache's
+  `preprocess_config.json`: normalisation, harmonisation and QC rules. The frame review's
+  rejections are folded into `exclude_frames`.
+- Not published yet.
+
+**Same inputs as training:**
+- Frames are registered and quality-checked by the training worker
+  (`register_sample_frames`) into a temporary cache in the daily-cache format, then read by
+  `ScssNetDataset`.
+- On four dates (2024-12-19, 2017-09-10, 2011-03-01, 2010-06-23, the last with early
+  byte scaling), the network inputs are bit-identical to `daily_v2`'s, and CPU fp32 outputs
+  are identical.
+- On GPU, bf16 differs from the stored predictions by ≤ 2/255 on ~3% of pixels, because the
+  arithmetic depends on how the batch is made up.
+
+**CPU cost** (32-core workstation):
+
+| Step | Time |
+|---|---|
+| Load the model | 1.7 s |
+| Prepare the 7 images | 0.45 s per time |
+| Network: 1 / 4 / 8+ threads | 0.46 / 0.15 / 0.09 s |
+| Peak memory | 1.7 GB |
+
+- Preparation was 3.3 s per time until the inversion check was made optional
+  (`check_inversion`).
+  - That check decodes each frame again at 4096 px and took 85% of the time.
+  - Its flag excludes nothing under this model's QC, and it compares a frame with the median
+    of its own batch (one time).
+  - The API keeps the check only if `inversion_outlier` is in `qc.exclude_flags`.
+- A GPU matters only for large batches.
+
+**Packaging:**
+- `import solarsight` loads the API lazily, so torch isn't imported until it's used.
+- Core dependencies are what inference needs. Training, curation, apps and figures moved to a
+  `research` extra, which `dev` includes. The lock's versions didn't change.
+- With every research package made unimportable, the full API path still runs.
+
+⚠ **Not tested:**
+- live Helioviewer fetching (downloads are blocked here; the code path is the daily sweep's
+  `fetch_one`);
+- a clean install from the package index (some locked packages aren't in the local cache).
+
+**Areas:** in MSH with a 1/max(μ, 0.1) correction. See §17 item 9 for flaws found later.
+
 ---
 
 ## 14. Visualisation and art
@@ -2075,14 +2186,14 @@ All cover 5,948 days (2010-06-02 → 2026-11-21).
 | **Seven Passes** | 11-21 | Same window, all 7 channels | Ring of channels in AIA false colour by temperature; 26 in still plus build-up loop | Final |
 | **When / Script** (Years) | 11-21 | 854 frames 2012–15, 335 Å; 1,486 SCSS CH polygons | When: colour = date of each pixel's maximum (Spörer's law appears). Script: every CH polygon filled with its own 193 Å, set as 32 lines of "asemic writing" | Final (archived on Ceph) |
 | **Extremes** | 11-23/24 | As above, corrected | Audit of Darkest Pass/When: byte-floor and ceiling censoring, a new degradation-corrected unit, variations (Darkest When, Darkest Pass 171) | Stills |
-| **Cycles** | 11-22/23 | Daily sweep 2010–26 plus model predictions | Bartels wheel, Two Cycles, Magnetic Cycle (CH/AR/Fil by latitude), **Darkness Catalogue** (one Darkest Pass per half-rotation) | Sketches and print drafts |
+| **Cycles** | 11-22/23 | Daily sweep 2010–26 plus model predictions | Bartels wheel, Two Cycles, Magnetic Cycle (CH/AR by latitude; a filament ink until 12-06), **Darkness Catalogue** (one Darkest Pass per half-rotation) | Sketches and print drafts |
 | **Tracks: Drift, Skein, Wings** | 11-21/22 | `unet_7ch_scratch` detections, 2012–15 and 2010–26 | Centroid tracks in the Carrington frame: a film (Drift), a still (Skein), and a butterfly diagram from detections (Wings) | Final |
 | **The Excluded** | 11-25 | 180 QC-rejected daily frames | The methods section as the picture: grid of rejects with the pipeline's reason | Final, then judged weak ("tiled gallery of rejects") |
 | **Calibration Image** | 11-25 | One rejected 171 Å frame, 2019 lunar transit | "An eclipse no one on Earth saw"; 30 in print | Final |
 | **Transit Mosaic** | 11-25 | Same moment, 7 channels | Bands parallel to the Moon's edge, ordered by temperature | Final |
 | **Transit Film** | 11-25/26 | 3,207 frames of the 2019 transit | Seven-wedge film, re-registered on the lunar edge | v2 rendered |
-| **Rotation** (Cycle 25) | 11-23/24 | JSOC synoptic 2024–25; CH/AR/Fil predictions | Triptych: AR on 171, CH on 193, filaments on 304, outlines carried by differential rotation; 13.4 min 4K; plus a reel with the U-Net explainer and a MAGFiLO beat | In progress (pointing jerks unfixed) |
-| **Agreement, "Two Lights"** | 11-30/12-01 | Combined model `scss_nssc_heads_s42`, CR 2286–2298 | SCSS boundary in amber light, NSSC in azure; added, so agreement makes white; 6:30 film | Rendered; brief numbers need updating |
+| **Rotation** (Cycle 25) | 11-23/24 (+12-06) | JSOC synoptic 2024–25; CH/AR predictions | Two panels since 12-06: AR on 171, CH on 193 (a triptych with filaments on 304 until then), outlines carried by differential rotation; 13.4 min 4K; plus a reel (~83 s) with the U-Net explainer, its MAGFiLO beat and 304 pass removed 12-06 | In progress (pointing jerks unfixed; not re-rendered since 12-06) |
+| **Agreement, "Two Lights"** | 11-30/12-01 (+12-06) | Combined model `scss_nssc_heads_s42`, CR 2286–2298 | SCSS boundary in amber light, NSSC in azure; added, so agreement makes white; 6:30 film. 12-06 refinements (`art/agreement/sketch_afterglow.py`, 30 s 4K tests v2–v5): light spill and a short afterglow, one slow push-in tracking a coronal hole, a more textured Sun, and a framed layout (`framing.py`). The frame puts the Sun right of centre with a text column: key, film time and a live overlap readout (area inside both outlines ÷ area inside either) with its trace. A green agreement colour was tried and dropped (red–green colour-blind viewers lose the amber/agreement difference) | 6:30 film rendered (old look). The full 4K film in the 12-06 look was rendered 12-07 (`render_4k.py`): 12 auto-picked push-ins, one per rotation except one, with at least 20 s between them; resumable one-rotation segments. 6:30, 11,701 frames, 3840×2160, 1.15 GB, 10.7 h (`outputs/art/agreement/20261207-022613-film-4k-cr2286-2298-v5/`). Push-ins where the Sun passes under the text are not yet checked at full size. Brief numbers need updating |
 | Survey Sheet, Potential, Thermometer, The Cut, Impression | 11-26 | Various | Design-forward proofs. Potential (iron-filings field lines from HMI, mismatch as subject) was the author's favourite. The Cut failed and was shelved | Proofs |
 
 ### 14.4 Where the art fed back into the science
@@ -2109,7 +2220,7 @@ All cover 5,948 days (2010-06-02 → 2026-11-21).
     about 16,000 lines including scripts.
   - Configs are YAML, loaded into typed dataclasses (`solarsight.config`).
   - Data contracts are Pydantic models.
-- **Tests:** 398 collected (pytest).
+- **Tests:** 400 collected (pytest).
   - Covered: ingest models, losses (including the DML = soft-Dice identity for 0/1),
     resumable training, fetching, caches, art extremes.
   - ⚠ `tests/test_scss_net_ingest.py` is empty.
@@ -2227,7 +2338,8 @@ From the notes and sessions, in rough order of scientific value:
      to the next at median IoU 0.66, its NSSC labels at 0.56;
    - CH area and latitude statistics against published cycle-24 values.
    - A temporal model (LSTM) is not recommended on present evidence (§12.7).
-5. **One general CH/AR/filament model** (12-03; five seeds done at 512 px, §11.7).
+5. ~~**One general CH/AR/filament model**~~ (12-03; five seeds done at 512 px, §11.7;
+   closed 12-06: removed).
    - Four outputs: `coronal_hole`, `coronal_hole_nssc`, `active_region`, `filament`.
      It uses the same per-output loss masks as the two-output model (§8.3, §9.2).
    - Done 12-03: a per-output selection score; `magfilo_v2`; leakage check over all three
@@ -2240,12 +2352,6 @@ From the notes and sessions, in rough order of scientific value:
      - tolerant Dice gives the specialist 0.644 ± 0.007, but 15% thinner filaments;
      - clDice is worse;
      - ResNet-34 stays as the encoder (EfficientNetV2-S equal, ConvNeXt-Tiny worse).
-   - Next:
-     - the general model with equal weights and tolerant Dice for filaments, two seeds, ~4 h;
-     - if filament area matters, a (Dice + tolerant Dice)/2 mix on the specialist, three
-       seeds, ~1.3 h.
-     - Decide first what the filament output is for: locations and lengths (tolerant Dice) or
-       areas (Dice).
    - Checked 12-06 (§12.2 follow-up): filaments were added to cut false CH detections on
      filament channels.
      - Joint SCSS+NSSC training already cut those by about 80%; adding filaments did not cut
@@ -2255,7 +2361,10 @@ From the notes and sessions, in rough order of scientific value:
        are a product in their own right.
      - A direct fix would need a cross-task label ("filament, therefore not CH" on MAGFiLO
        frames) or HMI input.
-   - Five seeds and 1024 px only after that.
+   - Closed 12-06: the filament work was removed (code and run records at 640dbc0; raw
+     MAGFiLO and GONG data kept). The next steps it had (the general model with equal weights
+     and tolerant Dice; a Dice + tolerant Dice mix; five seeds at 1024 px) are dropped. If the
+     remaining false CH on filament channels matters, HMI input (item 2) is the direct route.
 6. **Seeds and ensembles.**
    - Done for the CH label-set comparison: five seeds per arm (§11.6).
    - Next: a five-seed ensemble of the two-output model (averaged probabilities), scored with
@@ -2271,11 +2380,34 @@ From the notes and sessions, in rough order of scientific value:
    - recover the 195 unused 13 UT NSSC masks (about 5% more data).
 8. **The 8-bit floor:** move minimum-year inputs to full-range data, e.g. the JSOC synoptic
    level-1.5 used by the art; or validate the domain shift.
-9. **Tracking and video** (12-01 discussion): video-native segmentation or learned tracking of
+9. **Tracking** (planned 12-07). The user's idea: each hole gets an ID from the day it was
+   first detected (`CH-YYYYMMDD-NN`) and keeps it for one disk passage. A hole is the union of
+   both outlines, with each convention's area kept per day. Polar holes are tracked and
+   flagged. Measured on the stored daily predictions (2024 unless noted):
+   - **Matching is all-or-nothing.** After rigid rotation, 81% of holes overlap yesterday's at
+     a median of 0.91 of the smaller area; the rest overlap nothing. The match rate is flat
+     for thresholds 0.1–0.5.
+   - **First seen ≠ formed.**
+     - East-limb births last: 97% are seen on ≥ 3 days.
+     - Of on-disk births, 35% are gone the next day (56% under 2,000 MSH). Yesterday's
+       probability where they appear is ~0, so a lower continuation threshold wouldn't help.
+     - West-limb births are artefacts.
+   - **Merges and splits:** 0.03 per day in 2024, but 0.19 per day in 2019, with holes
+     joining and separating repeatedly. Grouping by proximity barely helps, so identity
+     must survive merges.
+   - **Dates:** 3,738 of 5,948 sample times fall on the previous UT day, so IDs must use
+     `requested_date`.
+   - **Flaws found in `Detection.holes()`:** its 1/max(μ, 0.1) area lets limb slivers pass
+     `min_area`, and its plain lat/lon mean fails for polar caps. The tracker will share a
+     fixed hole definition with it.
+
+   Earlier ideas (12-01 discussion): video-native segmentation or learned tracking of
    individual holes through time; convex-hull or proximity merging for fragmenting holes.
 10. **A query interface** (12-01 discussion): e.g. "dates when new coronal holes formed in the
    southern hemisphere", built on the daily predictions and tracks.
-11. **The feature atlas and inference app** (original goal 2; not started).
+11. **The feature atlas and inference app** (original goal 2). The inference API exists
+    (§13.1). Still to do: publish the model file (GitHub release or Hugging Face) and the
+    package (PyPI), test live fetching, and build the atlas and app.
 12. **Engineering:**
     - cut the CPU cost of a training sample (§9.4), roughly 54 → 20 ms:
       - cache the 512 px normalised inputs, since the lookup table and resize are
@@ -2443,18 +2575,19 @@ Check these before copying numbers from the existing notes into the report.
 | CH/AR diagnosis | `notes/TrainingStatus.md` |
 | Dataset survey | `notes/CandidateDatasets.md` |
 | Paused cleanup | `notes/CleanupCheckpoint.md` |
-| Configs | `configs/` (`preprocess.yaml`, `data*.yaml` incl. `data_filament_v1.yaml` for comparisons with the `magfilo_v1` specialists, `model_unet.yaml`, `train*.yaml`, `*_cache.yaml`) |
-| Sweep scripts and status | `logs/general_sweep.sh`, `logs/loss_sweep.sh` (status in `logs/*.status`) |
+| Configs | `configs/` (`preprocess.yaml`, `data*.yaml`, `model_unet.yaml`, `train*.yaml`, `*_cache.yaml`) |
 | Ingest, fetch, frame store, dataset | `src/solarsight/data/` |
 | Registration, intensity, labels, QC, splits, caches | `src/solarsight/preprocessing/` |
 | Model | `src/solarsight/models/unet.py` |
 | Loss, metrics, trainer | `src/solarsight/training/` |
 | Evaluation, diagnostics, prediction | `src/solarsight/analysis/` |
-| Entry points | `scripts/` (`train.py`, `preprocess_scss_net.py`, `build_*_cache.py`, `daily_inference.py`, `cross_evaluate.py`, `compare_seeds.py`, `diagnose_runs.py`, `check_*.py` incl. `check_temporal_context.py`, `probe_filament_model.py`, `profile_data_loading.py`, `rescale_daily_cache.py` for daily and filament caches) |
+| Entry points | `scripts/` (`train.py`, `preprocess_scss_net.py`, `build_*_cache.py`, `daily_inference.py`, `cross_evaluate.py`, `compare_seeds.py`, `diagnose_runs.py`, `check_*.py` incl. `check_temporal_context.py`, `profile_data_loading.py`, `rescale_daily_cache.py`) |
+| Public API, model file export, example | `src/solarsight/inference.py`, `scripts/export_model.py`, `examples/coronal_holes.py`; model files in `~/.cache/solarsight/models/` |
 | Runs | `runs/<name>/` |
 | Evaluation outputs | `outputs/diagnostics/test/<run>/`, `outputs/cross_eval/`, `outputs/resolution_comparison/`, `outputs/analysis/` |
 | Explainer and diagram | `outputs/unet_explainer/`, `outputs/network/` |
 | Notebooks | `notebooks/` (exploration, preprocessing and training walkthroughs, `ch_model_comparison.ipynb`, `two_output_model_demo.ipynb`) |
-| Caches | `data/processed/{scss_net_v2, magfilo_v2, daily_v2, nssc_v2}` (`magfilo_v1` kept: the filament specialists' cache) |
+| Caches | `data/processed/{scss_net_v2, daily_v2, nssc_v2}` |
 | Art | `art/<piece>/` (brief, journal, statement, code); renders in `outputs/art/`; archive on Ceph `art_archive/` |
 | Bulk raw data | `/mnt/ceph/users/kmclennan/solarsight/raw/` |
+| Removed filament work (2026-12-06) | git history at 640dbc0: `src/solarsight/data/{magfilo, gong, label_frames, label_alignment}.py`, `src/solarsight/models/filaments.py`, `src/solarsight/preprocessing/filament_cache.py`; scripts `build_filament_cache`, `convert_magfilo`, `fetch_magfilo*`, `measure_magfilo_alignment`, `check_filament_pseudolabels`, `probe_filament_model`, `check_filament_ch_overlap`, `check_ch_filament_confusion`, `check_disputed_ch_magnetic`; `configs/*filament*`, `configs/{data,train}_general.yaml`; `data/splits/magfilo_v*.json`; the two MAGFiLO notebooks; `runs/filament_*`, `runs/general_*` (config, history, metrics). Raw data kept locally: `data/sources/magfilo/`, `data/raw/gong/` |

@@ -45,15 +45,16 @@ def test_carry_matches_warp(rot):
                                derotate.sample(image, old, fill=-1.0), atol=2e-3)
 
 
-def test_distance_matches_the_direct_path(rot):
+def test_distance_matches_the_direct_path(rot, monkeypatch):
     derotate, ol = rot
+    monkeypatch.setitem(ol.CMD_FADE, "coronal_hole", (60.0, 70.0))
     yy, xx = np.mgrid[0:ol.FIELD, 0:ol.FIELD].astype(np.float32)
     field = np.clip(np.hypot(xx - 1100, yy - 900) - 150, -ol.CLIP, ol.CLIP).astype(np.float16)
-    preds = [ol.Prediction(T - pd.Timedelta(hours=10), "a", {"filament": field}),
-             ol.Prediction(T + pd.Timedelta(hours=14), "b", {"filament": field[::-1].copy()})]
+    preds = [ol.Prediction(T - pd.Timedelta(hours=10), "a", {"coronal_hole": field}),
+             ol.Prediction(T + pd.Timedelta(hours=14), "b", {"coronal_hole": field[::-1].copy()})]
     out = derotate.Disk(300, 150.2, 149.5, 120.0)
     grid = out.coords()
-    d, fade = ol.distance(preds, "filament", T, out, grid)
+    d, fade = ol.distance(preds, "coronal_hole", T, out, grid)
     assert d.dtype == np.float32 and fade.dtype == np.float32
     # the direct path: float64 warp + scipy sample, as the outlines were drawn before
     num, den, lon = np.zeros(d.shape), np.zeros(d.shape), None
@@ -61,7 +62,7 @@ def test_distance_matches_the_direct_path(rot):
     for p, wt in ((preds[0], 1 - u), (preds[1], u)):
         w = derotate.warp(out, T, ol.FIELD_DISK, p.time, grid)
         vis = wt * ol.smoothstep(0.0, 0.08, np.nan_to_num(w.z, nan=-1))
-        num += vis * derotate.sample(p.fields["filament"].astype(np.float32), w, fill=ol.CLIP)
+        num += vis * derotate.sample(p.fields["coronal_hole"].astype(np.float32), w, fill=ol.CLIP)
         den += vis
         lon = w.lon
     ref = np.where(den > 1e-6, num / np.maximum(den, 1e-6), ol.CLIP)
@@ -70,9 +71,9 @@ def test_distance_matches_the_direct_path(rot):
     np.testing.assert_allclose(fade, 1 - ol.smoothstep(60, 70, np.abs(np.nan_to_num(lon, nan=90))),
                                atol=1e-5)
     v = derotate.view(grid, T)  # a shared view gives the same; one of another time is refused
-    np.testing.assert_array_equal(ol.distance(preds, "filament", T, out, v)[0], d)
+    np.testing.assert_array_equal(ol.distance(preds, "coronal_hole", T, out, v)[0], d)
     with pytest.raises(ValueError):
-        ol.distance(preds, "filament", T + pd.Timedelta(hours=1), out, v)
+        ol.distance(preds, "coronal_hole", T + pd.Timedelta(hours=1), out, v)
 
 
 def test_fill_blends_neighbours_carried_to_the_time(rot):

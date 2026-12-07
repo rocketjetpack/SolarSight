@@ -3,8 +3,8 @@
 Colour: AIA's false colour per channel (sunpy sdoaia<wl>; a convention, EUV has none), one
 tone curve per channel for a whole film. Outlines: a WIDTH px anti-aliased stroke over a darker
 HALO, from the signed distance to the model's outline (outlines.py); cyan coronal holes, violet
-active regions (pink was lost in 171's orange), mint filaments; faded out near the limb, where
-a feature's outline would otherwise close along the limb (LIMB_FADE).
+active regions (pink was lost in 171's orange); faded out near the limb, where a feature's
+outline would otherwise close along the limb (LIMB_FADE).
 """
 
 from __future__ import annotations
@@ -18,21 +18,19 @@ from derotate import Disk, view
 
 from solarsight.art import color
 
-FEATURES = ("coronal_hole", "active_region", "filament")
+FEATURES = ("coronal_hole", "active_region")
 VERSIONS = {  # name: (wavelength, outlines drawn)
     "all-171": (171, FEATURES),
     "ch-193": (193, ("coronal_hole",)),  # SCSS-Net coronal-hole labels were drawn on 193 A
     "ar-171": (171, ("active_region",)),  # SCSS-Net active-region labels were drawn on 171 A
-    # MAGFiLO labels were drawn on GONG H-alpha; 304 A is the AIA channel where those
-    # filaments show as dark channels (broader and softer than in H-alpha)
-    "fil-304": (304, ("filament",)),
 }
-TRIPTYCH = ("ar-171", "ch-193", "fil-304")
+# the film's panels, left to right (a triptych with filaments on 304 A until 2026-12-06, when
+# the filament model was removed: git history at 640dbc0)
+PANELS = ("ar-171", "ch-193")
 PALETTES = {  # "pale" (near-white) was tried in the pilot: holes and active regions blurred
-    "cool": {"coronal_hole": "#6fd0f2", "active_region": "#a77bff", "filament": "#9cf29c"},
+    "cool": {"coronal_hole": "#6fd0f2", "active_region": "#a77bff"},
 }
-NAMES = {"coronal_hole": "coronal holes", "active_region": "active regions",
-         "filament": "filaments"}
+NAMES = {"coronal_hole": "coronal holes", "active_region": "active regions"}
 PALETTE, WIDTH, HALO, HALO_DARK = "cool", 1.6, 4.0, 0.7
 # outlines fade out between these disk radii: was 0.985-0.998, which left a thick hook where an
 # active region's outline closed along the limb
@@ -189,10 +187,18 @@ def stamp(frame: np.ndarray, t: pd.Timestamp, size: int, top: int,
 
 
 # --- 16:9 layout for the long film (the 3:1 strip was awkward to display) -------------------
-# 3840 x 2160: three 1280 px panels (the 1024 px data upsampled 1.25x, outlines and text drawn
-# at the final size), centred vertically; the date in the band above, the captions below.
+# 3840 x 2160: the panels side by side at 1280 px (the 1024 px data upsampled 1.25x, outlines
+# and text drawn at the final size), centred; the date in the band above, the captions below.
+# The panel size is set by the height (the band above and the captions below need ~440 px
+# each), so two panels leave 640 px of black either side.
 CANVAS_H, CANVAS_W, PANEL = 2160, 3840, 1280
 PANEL_TOP = (CANVAS_H - PANEL) // 2
+
+
+def panel_left(i: int, n: int = len(PANELS)) -> int:
+    """Left edge (px) of panel ``i`` of ``n`` side by side, the row centred on the canvas."""
+    return (CANVAS_W - n * PANEL) // 2 + i * PANEL
+
 EDGE = 60  # px: each panel fades to black at its edges (193 A's corona reaches them)
 DATE_SIZE = 64
 NAME_SIZE, WL_SIZE, FOOT_SIZE = 46, 34, 30
@@ -225,7 +231,7 @@ def captions(panels, footer: str = "outlines: model predictions"):
     strokes = []
     swatch, gap = 48, 18
     for i, (wl, features) in enumerate(panels):
-        cx = (i + 0.5) * PANEL
+        cx = panel_left(i, len(panels)) + PANEL / 2
         name = ", ".join(NAMES[f] for f in features)
         w = swatch + gap + name_font.getlength(name)
         x0, y = cx - w / 2, 70
@@ -252,7 +258,7 @@ def captions(panels, footer: str = "outlines: model predictions"):
 # Its horizontal extent and the features' order (both from the two-year timeline it replaced),
 # and the date's top (px) above it.
 TL_X0, TL_X1 = 200, CANVAS_W - 200
-TL_ORDER = ("active_region", "coronal_hole", "filament")
+TL_ORDER = ("active_region", "coronal_hole")
 TIMELINE_DATE_TOP = 34
 
 
