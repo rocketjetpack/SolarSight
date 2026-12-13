@@ -502,7 +502,9 @@ uv run python scripts/compare_runs.py                        # runs/*/metrics.js
      take log10 of brightness relative to the frame's on-disk median, clip to consistent
      per-channel limits, z-score with training statistics. Applied at load time as a
      per-frame lookup table. aiapy degradation factors are kept as metadata only.
-   - Labels: per-polygon checks and a label-offset estimate (correction off by default).
+   - Labels: per-polygon checks and a label-offset estimate. The offset correction is off in
+     the code default and on in `configs/preprocess.yaml` (−10, +5 px at 4096), which built
+     `scss_net_v2`.
    - QC flags (header, QUALITY bits, MISSVALS, sha256, inversion ratio, brightness
      outliers, saturation) and contact sheets in `outputs/qc/`. QUALITY bits follow the
      JSOC keyword document (AIA02840 Rev. K, Appendix 3); instrument-level problems
@@ -550,10 +552,11 @@ when you make a choice that affects the data or the model.
 - [x] Coronal-hole segmentation baseline and evaluation
 - [x] Active-region segmentation
 - [x] Filament segmentation (MAGFiLO labels): built, then removed 2026-12-06 (history at 640dbc0)
-- [ ] Visualizations: solar portraits, feature maps, uncertainty maps
+- [x] Visualizations: an explainer page, a network diagram and about twenty art pieces
+  (prints, films, proofs)
 - [x] Coronal-hole tracking, 2010–2026 catalogue
 - [x] Live site: hourly detections in a container, scrubbable over Helioviewer (`deploy/`)
-- [ ] Interactive solar atlas and Streamlit inference app
+- [ ] Interactive solar atlas (the inference app became the live site above)
 
 ---
 

@@ -320,6 +320,10 @@ within 70 deg of the central meridian.
 | matched | 413 | 3% | 4% | 6% |
 | disputed | 108 | **21%** | **25%** | 27% |
 
+*Correction (12-07, from the 12-02 audit; ProjectReport §18 row 5): the columns aren't like
+for like. "touch a filament" counts detections; "share of their area" is the area of the
+touching detections; "within 6 px" is area-weighted (by count: 4.8% / 25.0%).*
+
 - Filament predictions cover only 0.5% of labelled coronal-hole area (the filament models do
   not fire inside real coronal holes).
 - The share rises with size: 4% of disputed detections under 100 px touch a filament, 19% at
@@ -554,6 +558,13 @@ whole disk the same comparisons look more "balanced" for every group (labels 0.3
   0.6653 vs 0.6633); its validation threshold sweep is flat from 0.4 to 0.6 and both outputs
   chose 0.5. **Conclusion: one model with an output per convention gives both conventions at
   specialist level, plus the fine-tune's cross-convention gain, in a single network.**
+
+  *Superseded (12-02, five seeds per arm; entry below and ProjectReport §11.6, §18 rows 6 and
+  18): the conclusion holds, but the numbers change. SCSS output vs SCSS specialist on SCSS
+  labels +0.004 [−0.014, +0.021]; the cross-convention gain is +0.058, not +0.02 to +0.04,
+  because the two SCSS seeds used here were the best two of five; the shared output costs
+  0.016 (SCSS labels) and 0.009 (NSSC labels) against the two-output model. Of the NSSC
+  intervals quoted above, heads_s43 − nssc_ch_s42 (+0.011) excludes 0: within seed noise.*
 - **The two outputs agree far more than two separate models** (2024-2025 daily sweep, 730
   days, `art/agreement/immerse.py --combined`): median daily IoU 0.90 (two separately trained
   models: 0.79), 95% of the disputed pixels on a rim of an agreed hole (67%), 0.6% of the disk
@@ -576,7 +587,9 @@ whole disk the same comparisons look more "balanced" for every group (labels 0.3
 - **Model of the early bytes.** log10(DN) at byte b = (b + 0.5)/256 x log10(top), top =
   min(dataMax, DATAMAX); the bottom is 1 DN (integer data; non-positive pixels are -Inf, i.e.
   byte 0). Fitted per frame from the byte median against DATAMEDN, the bottom comes out at
-  log10 = 0.00 +- 0.01 for 193/211/304/131. Independent check on DATAMEAN (1,365 files): median
+  log10 = 0.00 +- 0.01 for 193/211/304/131. Independent check on DATAMEAN (1,365 files
+  *[12-07: the cache decodes 1,361 frames this way (1,166 log, 195 sqrt) and excludes 7 more as
+  `unknown_byte_scaling`; the check's 1,365 isn't reproduced]*): median
   ratio 0.999 (193), 0.994 (211), 0.999 (171), 0.989 (304), 0.97 (94, 131), 0.95 (335);
   DATAMEDN 1.00/0.99/1.00/1.01, 1.06 (94), 1.00 (131), 0.81 (335). The low-count channels check
   loosely, but so do the later files (their 94/335 median ratios are 0.66/0.72).

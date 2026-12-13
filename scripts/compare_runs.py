@@ -4,7 +4,9 @@
     python scripts/compare_runs.py unet_7ch_imagenet --detail   # one run in full
 
 Runs are ranked by validation mean IoU (the selection metric); test numbers are
-shown for reference and shouldn't be used to pick a model.
+shown for reference and shouldn't be used to pick a model. Each run is scored on its own
+test set: an SCSS-Net run's CH column and an NSSC run's are on different labels. To score
+runs on both label sets, use scripts/cross_evaluate.py.
 """
 
 import argparse
@@ -14,7 +16,7 @@ from pathlib import Path
 
 import yaml
 
-FEATURES = {"coronal_hole": "CH", "active_region": "AR"}
+FEATURES = {"coronal_hole": "CH", "coronal_hole_nssc": "CHn", "active_region": "AR"}
 
 parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
 parser.add_argument("runs", nargs="*", help="run names (default: all)")
@@ -53,10 +55,10 @@ for run in dirs:
         "size": config["data"]["image_size"],
         "epochs": f"{metrics['best_epoch']}/{metrics['epochs_run']}",
         "val": mean(val["disk"][f]["iou"] for f in features),
-        **{f"val_{FEATURES[f]}": val["disk"][f]["iou"] for f in features},
-        **{f"test_{FEATURES[f]}": test["disk"][f]["iou"] for f in features},
-        **{f"testc_{FEATURES[f]}": test["central"][f]["iou"] for f in features},
-        **{f"dice_{FEATURES[f]}": test["disk"][f]["dice"] for f in features},
+        **{f"val_{FEATURES.get(f, f)}": val["disk"][f]["iou"] for f in features},
+        **{f"test_{FEATURES.get(f, f)}": test["disk"][f]["iou"] for f in features},
+        **{f"testc_{FEATURES.get(f, f)}": test["central"][f]["iou"] for f in features},
+        **{f"dice_{FEATURES.get(f, f)}": test["disk"][f]["dice"] for f in features},
         "metrics": metrics,
     })
 
@@ -67,8 +69,8 @@ rows.sort(key=lambda r: -r["val"] if not math.isnan(r["val"]) else math.inf)
 columns = [
     ("run", "run", 28), ("encoder", "encoder", 20), ("channels", "channels", 22),
     ("size", "px", 5), ("epochs", "best/ran", 8), ("val", "val mIoU", 8),
-    ("val_CH", "val CH", 7), ("val_AR", "val AR", 7),
-    ("test_CH", "test CH", 8), ("test_AR", "test AR", 8),
+    ("val_CH", "val CH", 7), ("val_CHn", "val CHn", 7), ("val_AR", "val AR", 7),
+    ("test_CH", "test CH", 8), ("test_CHn", "test CHn", 8), ("test_AR", "test AR", 8),
     ("testc_CH", "ctr CH", 7), ("testc_AR", "ctr AR", 7),
     ("dice_CH", "Dice CH", 8), ("dice_AR", "Dice AR", 8),
 ]
@@ -99,9 +101,10 @@ if args.detail:
                           f"{fmt(s['area_ratio'])}")
         print("\ntest IoU by year:")
         for year, by_feature in m["test_by_year"].items():
-            print(f"  {year}: " + "  ".join(f"{FEATURES[f]} {fmt(v['iou'])} (n={v['images']})"
-                                          for f, v in by_feature.items()))
+            print(f"  {year}: " + "  ".join(
+                f"{FEATURES.get(f, f)} {fmt(v['iou'])} (n={v['images']})"
+                for f, v in by_feature.items()))
         print("\ntest channel ablation (disk IoU):")
         for name, entry in m["test_channel_ablation"].items():
-            print(f"  {name:<16} " + "  ".join(f"{FEATURES[f]} {fmt(v['iou'])}"
+            print(f"  {name:<16} " + "  ".join(f"{FEATURES.get(f, f)} {fmt(v['iou'])}"
                                              for f, v in entry["disk"].items()))

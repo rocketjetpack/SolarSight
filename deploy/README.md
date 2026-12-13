@@ -23,8 +23,7 @@ detections.
    2026-11. On first start the container copies it into the volume. Without a seed, the
    catalogue starts empty at the current hour.
 
-The Dockerfile assumes the repository is public. If it is private, pass a token to the
-install step as a BuildKit secret.
+The repository must be public: the build and the model download don't log in to GitHub.
 
 ## Run
 
@@ -36,6 +35,37 @@ docker compose -f deploy/compose.yaml logs -f        # each pass logs its runs
 The page is at `http://<host>:8000/` and the API at `/api/status`, `/api/timeline`,
 `/api/runs`, `/api/runs/{id}` and `/api/tracks/{id}` (documentation at `/api/docs`). For HTTPS,
 put the container behind a reverse proxy.
+
+### Without Docker Compose
+
+If the host's Docker has no Compose plugin, run the same container with plain Docker, from the
+repository root:
+
+```bash
+docker build -t solarsight-live deploy/
+docker run -d --name solarsight --restart unless-stopped -p 8000:8000 \
+  -v solarsight-data:/data -v "$PWD/deploy/seed":/seed:ro solarsight-live
+docker logs -f solarsight
+```
+
+To keep the catalogue in a host directory instead of a volume, mount that directory at `/data`
+(`-v "$PWD/data":/data`). With rootless Docker, also pass `--user 0:0`. In rootless Docker the
+container's root is your own user on the host, so the files stay yours. The image's default
+user maps to a subordinate ID, which can't write to a directory you own.
+
+### Slides at /slides
+
+The site also serves a talk's slides at `/slides/` when a folder with an `index.html` is
+mounted at `/slides` (or named by `SOLARSIGHT_SLIDES`). The folder is read-only to the
+container and needs no rebuild to change: replace its files and reload the page.
+
+```bash
+docker run ... -v "$PWD/slides":/slides:ro ... solarsight-live
+```
+
+With Podman on an SELinux host (Fedora, RHEL, Rocky, Alma), add `,Z` to each bind mount
+(`/data:Z`, `/seed:ro,Z`, `/slides:ro,Z`), or the container can't read them. Everything in
+the folder is public once served, speaker notes included if the page carries them.
 
 ## Catching up
 
@@ -97,6 +127,7 @@ header. Two checks in a browser:
 | `SOLARSIGHT_SEED` | `/seed/solarsight-seed.sqlite` | copied to `SOLARSIGHT_DB` if that doesn't exist |
 | `SOLARSIGHT_HOME` | `/data` | where the model file is cached |
 | `SOLARSIGHT_LIMIT` | `12` | most frames per hourly pass |
+| `SOLARSIGHT_SLIDES` | `/slides` | a folder with an `index.html`, served at `/slides/` if it exists |
 | `SOLARSIGHT_MODEL` | `coronal-holes` | a name in `MODELS`, or a model file path |
 | `OMP_NUM_THREADS` | all cores | the model's CPU threads |
 | `PORT` | `8000` | |

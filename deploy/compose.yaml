@@ -12,6 +12,7 @@ services:
     volumes:
       - solarsight-data:/data
       - ./seed:/seed:ro
+      # - ./slides:/slides:ro    # a talk's deck (index.html + assets), served at /slides/
     environment:
       SOLARSIGHT_LIMIT: "12"     # most frames per hourly pass (catching up after downtime)
       # OMP_NUM_THREADS: "4"     # cap the model's CPU threads on a shared machine

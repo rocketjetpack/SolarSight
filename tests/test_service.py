@@ -170,3 +170,26 @@ def test_static_files_are_package_data():
 
     static = files("solarsight.service") / "static"
     assert {"index.html", "app.js", "style.css"} <= {p.name for p in static.iterdir()}
+
+
+def test_slides_are_served_under_slides_when_the_folder_exists(tmp_path):
+    from fastapi.testclient import TestClient
+
+    from solarsight.service.app import create_app
+
+    deck = tmp_path / "slides"
+    (deck / "assets").mkdir(parents=True)
+    (deck / "index.html").write_text('<!DOCTYPE html><img src="assets/a.jpg">')
+    (deck / "assets" / "a.mp4").write_bytes(bytes(range(256)) * 8)
+    db = tmp_path / "cat.sqlite"  # never opened by these requests
+    site = TestClient(create_app(db, slides=deck))
+    bare = site.get("/slides", follow_redirects=False)
+    assert bare.status_code in (301, 307) and bare.headers["location"].endswith("/slides/")
+    page = site.get("/slides/")
+    assert page.status_code == 200 and 'src="assets/a.jpg"' in page.text
+    part = site.get("/slides/assets/a.mp4", headers={"Range": "bytes=0-9"})
+    assert part.status_code == 206 and part.content == bytes(range(10))  # video seeking
+
+    without = TestClient(create_app(db, slides=tmp_path / "missing"))
+    assert without.get("/slides/").status_code == 404
+    assert without.get("/static/app.js").status_code == 200

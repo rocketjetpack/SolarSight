@@ -35,7 +35,8 @@ normalisation), then ``bytscl(alog10(img), /nan)`` (sqrt for 171) with no MIN/MA
 image is scaled between its own extremes. Non-positive pixels become -Inf, treated as missing
 (byte 0); the data are integer DN, so the scale starts at 1 DN and ends at dataMax, or at the
 image maximum (header DATAMAX) when that is lower. ``frame_scaling`` reads this from a file's
-embedded header. Checked on the 1,365 such files in the daily sweep: the inverted image
+embedded header. Checked on the daily sweep's early files (the cache decodes 1,361 frames
+this way and excludes 7 more with an unrecognised scaling): the inverted image
 reproduces the header's DATAMEDN and DATAMEAN to ~1% for 171, 193, 211 and 304 (median
 ratios 0.99-1.01); 94, 131 and 335 to 3-20% (low counts; the later files check no better
 there). Their log span is 1.0-1.8x the later setup's (193: 3.74 decades over 255 bytes, not

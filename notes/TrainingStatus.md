@@ -67,8 +67,8 @@ Points that are easy to get wrong:
   plateau, per-feature validation IoU varies by a standard deviation of 0.002–0.027 from epoch to
   epoch; typically about 0.005–0.01. Its validation score is therefore inflated by 0.003–0.012
   (`selection_optimism` in `summary.csv`). Report test.
-- **Uncertainty is larger than it looks.** The test set is 8 two-month blocks, roughly 34 independent
-  weeks. Consecutive days show the same features, so the confidence intervals here resample weeks,
+- **Uncertainty is larger than it looks.** The test set is 4 two-month blocks (8 months), roughly 34
+  independent weeks. Consecutive days show the same features, so the confidence intervals here resample weeks,
   not images. The 95% interval on CH test IoU is about ±0.05 (0.61–0.71 for the reference run). For
   AR it is about ±0.02. Year-to-year numbers in `metrics.json` rest on about 20 CH images each and
   shouldn't be over-read.
@@ -94,6 +94,10 @@ Points that are easy to get wrong:
 
 Full table: `outputs/diagnostics/test/summary.csv`. Forest plot: `figures/iou_intervals.png`.
 
+⚠ *Correction (12-07):* a filament-only `diagnose_runs.py` run on 11-22 overwrote `summary.csv`
+and `pairwise.csv` (now empty) and two figures. Every number in §3 is still reproduced by each
+run's own `outputs/diagnostics/test/<run>/diagnostics.json` (ProjectReport §18, row 4).
+
 ### 3.2 Are any runs different? (paired comparisons, `pairwise.csv`)
 
 Pairing on the same test images removes most of the image-to-image variance.
@@ -107,7 +111,9 @@ Pairing on the same test images removes most of the image-to-image variance.
   plateau noise of a single run, so don't act on them without seed repeats. The single-channel
   171 Å model is as good as the 7-channel models. That is
   expected: the AR labels were drawn on 171 Å, and the model reproduces what the annotators saw.
-- **Not measured:** seed-to-seed variation. Every run used seed 42.
+- **Not measured here:** seed-to-seed variation; every run above used seed 42. *(12-07: measured
+  later for coronal holes, five seeds per arm, ProjectReport §11.6. Seed SD on SCSS labels is up
+  to 0.014, the size of the differences above.)*
 
 ### 3.3 Context from the literature
 
@@ -173,7 +179,7 @@ one appears.
 Objects at least as large as SPoCA's minimum size (CH 3000 arcsec², AR 1500 arcsec²). Values are
 medians. z is the normalised intensity, 0 = typical disk.
 
-| CH objects | n | area (arcsec²) | z 193 | z 211 | z 304 | P(CH) mean | μ < 0.4 |
+| CH objects | n | area (arcsec²) | z 193 | z 211 | z 304 | object-mean P(CH) | μ < 0.4 |
 |---|---|---|---|---|---|---|---|
 | labelled and found | 225 | 37 000 | −1.51 | −1.49 | −0.87 | 0.86 | 14% |
 | **found, not labelled** | 55 | 12 700 | −1.38 | −1.22 | −0.93 | 0.83 | 20% |

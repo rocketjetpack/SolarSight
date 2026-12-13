@@ -1,11 +1,12 @@
 """solarsight-service: run the live site, one ingest pass, or an hourly replay.
 
-    solarsight-service serve  [--db PATH] [--port 8000] [--no-ingest] [--seed PATH]
+    solarsight-service serve  [--db PATH] [--port 8000] [--no-ingest] [--seed PATH] [--slides DIR]
     solarsight-service ingest [--db PATH] [--limit 12]
     solarsight-service init   [--db PATH]               # an empty catalogue, without a seed
     solarsight-service replay --db COPY --until 2026-11-28 [--report-only]
 
-``--db`` defaults to $SOLARSIGHT_DB, else /data/solarsight.sqlite.
+``--db`` defaults to $SOLARSIGHT_DB, else /data/solarsight.sqlite. ``--slides`` (a folder with
+an index.html, served at /slides/ if it exists) defaults to $SOLARSIGHT_SLIDES, else /slides.
 """
 
 import argparse
@@ -27,7 +28,7 @@ def _db_default() -> Path:
 def serve(args) -> None:
     import uvicorn
 
-    from solarsight.service.app import create_app
+    from solarsight.service.app import create_app, slides_default
 
     if not args.db.exists():
         if args.seed and args.seed.is_file():
@@ -43,7 +44,8 @@ def serve(args) -> None:
 
             log.info("no catalogue at %s and no seed: starting an empty one", args.db)
             create(args.db).close()
-    app = create_app(args.db, ingest=not args.no_ingest, every_minute=args.minute)
+    app = create_app(args.db, ingest=not args.no_ingest, every_minute=args.minute,
+                     slides=args.slides or slides_default())
     uvicorn.run(app, host=args.host, port=args.port, proxy_headers=True,
                 forwarded_allow_ips="*", log_level="info")
 
@@ -143,6 +145,9 @@ def main(argv=None) -> None:
                            help="minutes past each hour to run the ingest")
             p.add_argument("--seed", type=Path, default=os.environ.get("SOLARSIGHT_SEED"),
                            help="catalogue to start from when --db doesn't exist")
+            p.add_argument("--slides", type=Path, default=None,
+                           help="folder with an index.html to serve at /slides/ "
+                                "(default: $SOLARSIGHT_SLIDES, else /slides)")
         if name == "ingest":
             p.add_argument("--limit", type=int,
                            default=int(os.environ.get("SOLARSIGHT_LIMIT", 12)),

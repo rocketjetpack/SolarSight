@@ -207,7 +207,9 @@ async def _ingest_forever(db: Path, every_minute: int, timeout_s: int) -> None:
 
 
 def create_app(db: str | Path, *, ingest: bool = False, every_minute: int = 15,
-               timeout_s: int = 50 * 60):
+               timeout_s: int = 50 * 60, slides: str | Path | None = None):
+    """The site: the page at /, the API under /api. ``slides``: a folder with an index.html,
+    served at /slides/ when it exists (a talk's deck, mounted into the container)."""
     from fastapi import FastAPI, HTTPException, Response
     from fastapi.middleware.gzip import GZipMiddleware
     from fastapi.responses import FileResponse
@@ -282,10 +284,21 @@ def create_app(db: str | Path, *, ingest: bool = False, every_minute: int = 15,
         return FileResponse(STATIC / "index.html", headers={"Cache-Control": "no-cache"})
 
     app.mount("/static", StaticFiles(directory=STATIC), name="static")
+    if slides is not None and (Path(slides) / "index.html").is_file():
+        # html=True: /slides/ serves index.html (and /slides redirects there, so the deck's
+        # relative asset paths resolve under /slides/). Range requests work, for the videos.
+        app.mount("/slides", StaticFiles(directory=slides, html=True), name="slides")
+    elif slides is not None:
+        log.info("no slides at %s: /slides not served", slides)
     return app
+
+
+def slides_default() -> Path:
+    return Path(os.environ.get("SOLARSIGHT_SLIDES", "/slides"))
 
 
 def app_from_env():
     """For ``uvicorn --factory solarsight.service.app:app_from_env``."""
     return create_app(os.environ.get("SOLARSIGHT_DB", "/data/solarsight.sqlite"),
-                      ingest=os.environ.get("SOLARSIGHT_INGEST", "1") == "1")
+                      ingest=os.environ.get("SOLARSIGHT_INGEST", "1") == "1",
+                      slides=slides_default())

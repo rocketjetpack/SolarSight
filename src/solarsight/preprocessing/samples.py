@@ -2,7 +2,7 @@
 
 A sample is one observation time with up to 7 channel frames and labels for
 coronal holes, active regions or both. A CH and an AR annotation within
-``merge_window`` of each other (156 pairs in SCSS-Net, almost all within 1 s)
+``merge_window`` of each other (185 pairs in SCSS-Net, 3.5-31.5 s apart, median 7.5 s)
 become one sample labelled for both features.
 """
 

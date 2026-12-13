@@ -152,8 +152,11 @@ was removed at the end (last results bullet below).
     minimum.
 - **Inference and visualisation.**
   - The models were run on one frame per day from June 2010 to November 2026 (5,948 days).
-  - Without retraining, the predictions reproduce the solar cycle: active-region counts,
-    latitudes (Spörer's law) and the polar coronal-hole share.
+  - Without retraining, the predictions reproduce the solar cycle qualitatively: active-region
+    counts, latitudes (Spörer's law) and the polar coronal-hole share. This rests on the
+    SCSS-only single-seed model, which is unreliable at solar minimum (§12.5, §11.6).
+  - Since 12-07 a container runs the combined model on new frames every hour, tracks the
+    holes and serves a scrubbable page over Helioviewer's images (§13.3).
   - Those predictions and the raw data feed about twenty art pieces: prints, films and
     proofs. The art work found two of the input problems above.
 
@@ -187,7 +190,8 @@ The questions the work actually pursued, in the order they arose:
 | Q8 | What does the model respond to? | §12.3, §14.2 |
 
 Not reached:
-- the interactive atlas and inference app (`outputs/atlas/` is empty; §17);
+- the interactive atlas (`outputs/atlas/` is empty; §17). The inference app became the live
+  site (§13.3, 12-07);
 - a hand-made "gold set" of labels (§17).
 
 ---
@@ -219,7 +223,7 @@ session log. All dates are 2026.
 | 12-03 | Training times of all runs (§9.6). Two-output model demo notebook. Temporal-context check: averaging neighbouring days doesn't help (§12.7). Data-loading profile: CPU-bound, not storage-bound (§9.4). Discussion of a general CH/AR/filament model (§17). MAGFiLO cache rescaled (`magfilo_v2`). Per-output selection score; five seeds of the general model (`general_s42..46`, §11.7): coronal holes equal the specialists, filaments trail by 0.057 tolerant F1. NumPy huge-page stalls found and switched off (§9.4). |
 | 12-04 | Loss options in the trainer (output weighting, tolerant Dice, clDice; §9.1). Encoder benchmark (§8.1). 14-run sweep (§11.8): tolerant Dice +0.037 tolerant F1 on filaments but 15% thinner; clDice worse; EfficientNetV2-S equals ResNet-34, ConvNeXt-Tiny worse; equal output weights recover ~30% of the general model's filament gap. |
 | 12-06 | Filament work removed (§1). Agreement film refined in 30 s 4K tests: afterglow, push-in, textured Sun, and a framed layout with a live overlap readout (§14.3). |
-| 12-07 | Public API: `import solarsight; solarsight.detect(time)` (§13.1). It fetches the 7 channels, preprocesses exactly as in training (bit-identical inputs) and runs the combined model; about 1 s per time on CPU once downloaded. Lean core dependencies, with a `research` extra. Full 4K agreement film rendered (10.7 h, §14.3). Coronal-hole tracking measured, planned and built (§13.2): one ID per hole per disk passage, a 2010–2026 catalogue (3,342 hole tracks), `solarsight.track`. Finding: holes that "appear" on the disk are mostly the model's view, not formation. The live site built (§13.3): the tracker made cadence-independent (the archive catalogue unchanged, table for table), a SQLite catalogue that grows frame by frame, an hourly ingest, an API and a scrubbable page over Helioviewer's images, a container, and the seed catalogue from the archive. |
+| 12-07 | Public API: `import solarsight; solarsight.detect(time)` (§13.1). It fetches the 7 channels, preprocesses exactly as in training (bit-identical inputs) and runs the combined model; about 1 s per time on CPU once downloaded. Lean core dependencies, with a `research` extra. Full 4K agreement film rendered (10.7 h, §14.3). Coronal-hole tracking measured, planned and built (§13.2): one ID per hole per disk passage, a 2010–2026 catalogue (3,342 hole tracks), `solarsight.track`. Finding: holes that "appear" on the disk are mostly the model's view, not formation. The live site built (§13.3): the tracker made cadence-independent (the archive catalogue unchanged, table for table), a SQLite catalogue that grows frame by frame, an hourly ingest, an API and a scrubbable page over Helioviewer's images, a container, and the seed catalogue from the archive. Release `model-v1` published and the repository made public; the site built and running on the author's workstation, first pass tracked (§13.3). An assessment of the work and what publication needs (§17.1); the notes corrected against the files (§18). |
 
 ---
 
@@ -654,7 +658,7 @@ listed flags exclude it.
 | Soft Dice with soft targets drives predictions to 0/1 | Literature audit (Wang et al. 2023) | Mis-calibrated filament training | **Fixed** (Dice semimetric loss, identical for 0/1 labels) |
 | Filament labels absent beyond 70° | MAGFiLO instructions | Model penalised for real limb filaments | **Fixed** (loss and metric mask) |
 | Early Helioviewer byte scaling (June 2010 – Jan 2011) | Darkness Catalogue art (pale 2010 row) | 193 Å contrast compressed to 56%; a pixel 40 bytes below the median entered as z −1.17 instead of −2.00 | **Fixed** for `daily_v2`, `nssc_v2` and `magfilo_v2` (12-03; the filament specialists were trained on `magfilo_v1`). Not fixed: `daily_v1` 2010 predictions, art pieces that span 2010 |
-| **8-bit floor at solar minimum** | Darkness Catalogue | 193 Å floors at 20 DN/s. With detector ageing (degradation 0.95 → 0.56) and a dim minimum corona, the floor in relative-log units rose from −0.88 (2011–14) to −0.44 (2019): coronal holes clipped far above anything seen in training | **Not fixed**; a domain shift for minimum-year predictions. Effect measured 12-02: SCSS-only models score 0.22–0.60 on 2019 NSSC labels depending on seed; models trained across 2010–2024 are stable (§11.6) |
+| **8-bit floor at solar minimum** | Darkness Catalogue | 193 Å floors at 20 DN/s. With detector ageing (degradation 0.95 → 0.56) and a dim minimum corona, the floor in relative-log units rose from −0.88 (2011–14) to −0.44 (2019): coronal holes clipped far above anything seen in training. Raw-byte check (12-10; `daily_v2` bytes inside the `scss_nssc_heads_s42` outlines, ≥2 px inside, r ≤ 0.9 R☉): the share of hole pixels at byte 0 at 193 / 211 Å is 1–2% / 3–7% in 2011–14, 20–26% / 38–48% in 2017–20 and 16–19% / 34–39% in 2025–26, and 30% / 54% for the 20 Jan 2026 hole on the deck's slide 2. The Catalogue's grey rows show how close the floor sits to the median, not how much of the hole is clipped: in 2025–26 the brighter quiet Sun puts the floor deeper, so clipped holes print dark. Only 193 and 211 clip; at minimum the whole 335 Å disc sinks to 12–16 bytes and its hole contrast all but vanishes | **Not fixed**; a domain shift for minimum-year predictions. Effect measured 12-02: SCSS-only models score 0.22–0.60 on 2019 NSSC labels depending on seed; models trained across 2010–2024 are stable (§11.6) |
 | Helioviewer AIA 1600 R_SUN 1.2% too large | Alignment side check | — | 1600 not used |
 | Level-1.0 harmonisation fitted on 2012, applied to 2016–2018 level-1.0 daily frames (~2,600) | Data audit | Untested extrapolation; NSSC trains on those years | Open |
 | `inversion_outlier` weak for 94/304/335 (standard-file ratios 0.57/1.12/1.13) | Data audit | Check uninformative for those channels | Open (flag never excludes) |
@@ -1332,6 +1336,10 @@ fitting one annotator's habits.
 ⚠ SCSS-Net's own 0.74 used rotated copies of the same days in train and validation. That is
 leakage this project's month-block splits avoid, so the numbers are not comparable.
 
+⚠ SCSS-Net's own model was never run on this test set. Its repository releases code
+(`src/model_scss_net.py`), not trained weights, and `scssnet_ch_193` is this project's
+ResNet-34 U-Net given 193 Å alone, not SCSS-Net. There is no head-to-head result.
+
 ### 11.2 Anatomy of the error (reference run)
 
 **Tolerance curve:** band-ignored IoU rises with tolerance, then saturates.
@@ -1975,6 +1983,10 @@ the polar ribbons is B0 (Earth's orbital tilt), not solar.
 - **The lunar transit of 2019-03-07** (art: Calibration Image, Transit Mosaic, Transit Film):
   - header disk centres are wrong during the transit;
   - channels disagree by up to 33 px, grouped by telescope;
+  - Helioviewer's 171 Å short (0.5 s) exposures carry a raised sky floor beyond the limb: about
+    2 bytes, and every fourth one (a 2-minute rhythm) about 9, against about 1 in the 3 s frames.
+    Blended over the full disc they lit a pulsing cap at the frame edge (found 12-11; the
+    slide's 171 Å film uses the long exposures only);
   - 34 JSOC synoptic files (2025-12-24) are all NaN with clean headers, now rejected.
 - **QC exclusions of the daily sweep** (The Excluded): 180 of 41,591 frames on 66 dates.
   Calibration-image runs recur in early October (2011–2014). 69 of the 180 rejects look
@@ -2020,6 +2032,17 @@ the polar ribbons is B0 (Earth's orbital tilt), not solar.
 - Each day's label records that day's hole, as drawn that day. Neighbouring days add stale
   shape, not information.
 - The model is already more consistent from day to day than its labels.
+- *A reading across sections (12-07), not a separate test.* The two label sets agree at 0.52
+  on the same days (§11.4), about as well as NSSC agrees with itself from one day to the next
+  (0.56, within 0.9 R☉). The model's two outputs agree with each other at 0.81–0.90, and two
+  separately trained models at 0.79 (§11.5). So most of the disagreement between SCSS-Net and
+  NSSC looks like inconsistency within each label set, not a difference of definition, and
+  that inconsistency is probably what holds every configuration near 0.65 (§11.1). The
+  systematic difference is smaller: NSSC holes about 15–20% larger, mostly at the polar limbs.
+  Caveats:
+  - the day-to-day figure includes real evolution, so it understates NSSC's consistency;
+  - the two outputs share a network, which pulls them together;
+  - consistency isn't correctness.
 - Averaging is a crude use of time, so this doesn't rule out a learned temporal model. But
   the expected gain against daily labels is small, likely below the seed-to-seed spread
   (SD 0.004), and the data-loading cost would multiply by the window length (§9.4).
@@ -2310,11 +2333,54 @@ to confirm in a browser:
   catalogue's, with the tracker reloaded from SQLite before every frame from 2026-01-01, as
   the service does. API queries on it take 9–83 ms.
 
-**Not checked here:** downloads are blocked on this machine, so live fetching, the Docker
-build and Helioviewer's rendered images are untested. Hourly flicker is unmeasured: the
-model's view is contrast-dependent (§13.2), so hourly frames may split and rejoin holes more
-than daily ones. `solarsight-service replay` measures it on a copy of the seed, before going
-live.
+**Deployment (12-07).**
+- **Release.** `model-v1` is published on GitHub with the model file. GitHub's SHA-256 digest
+  of the asset matches `MODELS`. The repository was made public, because the build and the
+  model download don't log in to GitHub.
+- **Where it runs.** The author's workstation, from a directory on its local disk outside
+  the repository: the Dockerfile, `seed/`, and a script `site.sh` (build, start, logs, status,
+  stop, replay). The workstation's Docker module is rootless Docker 28 without the Compose or
+  Buildx plugins, so the script uses plain `docker build` (the legacy builder) and
+  `docker run`; `deploy/compose.yaml` isn't used there.
+- **Settings.** The catalogue and the model file live in `data/` next to the script,
+  bind-mounted at `/data`. The container runs as its root user, which rootless Docker maps to
+  the author, so the files in `data/` are the author's. Port 8000 on every interface; 8 CPU
+  threads for the model.
+- **Image:** commit `edf5eb6`, CPU PyTorch 2.15.
+- **First pass** (2026-12-07, 21:46 UT): the seed copied, the model downloaded and its SHA-256
+  checked, and 12 daily backfill frames (11-22 to 12-03) all `tracked`, about 6 s each
+  including the Helioviewer fetch. 2–6 holes per frame, against 1–7 (mean 3.9) over the
+  archive's previous 90 days. 4 new tracks.
+
+**Move to a Linode server (12-13).** The site is being moved off the workstation to a
+Linode server running rootless Podman, with the live catalogue copied across (6,128 runs on
+12-13). Podman needs two changes to the workstation's `docker run`:
+- **`--userns=keep-id:uid=1000,gid=1000` instead of `--user 0:0`.** This maps the author's
+  account onto the image's own user, so nothing runs as root even inside the container.
+- **`:Z` on the bind mounts.** On the SELinux host, without it the container couldn't even
+  stat `/data/solarsight.sqlite` (`PermissionError`, in a restart loop).
+
+**Slides at `/slides/` (12-13).** The service serves a folder with an `index.html` at
+`/slides/` when one is mounted at `/slides` (`SOLARSIGHT_SLIDES`, `--slides`). It uses
+Starlette's StaticFiles, so videos get range requests and images and videos aren't gzipped.
+The course deck's copy (index.html plus the 33 files it uses, 30 MB) is made by
+`outputs/slides/solarsight-course/bundle_site.py` and mounted read-only, so changing the
+slides needs no rebuild. The speaker notes are in the page's HTML, so they're public with it.
+Tested with FastAPI's test client (`tests/test_service.py`); the image needs a commit with
+this code to pick it up.
+
+**Live at https://solarsight.rocketjetpack.site (12-13).** A headless-Chrome screenshot of
+the 2026-12-13 21:00 UT frame (6,106 frames since 2010-06-02, 7/7 channels) is on the course
+deck's Live slide. In it, the outlines sit on the dark holes of Helioviewer's 193 Å image, so
+for a recent, unrolled frame the placement is right. The site draws SCSS-Net in blue and NSSC
+in orange, the reverse of the deck and the art (amber SCSS-Net, blue NSSC).
+
+**Still not checked:**
+- the outline alignment for a rolled frame (2018-04-21) and the limb circle;
+- reachability from other machines (the workstation's firewall);
+- hourly flicker. The model's view is contrast-dependent (§13.2), so hourly frames may split
+  and rejoin holes more than daily ones. `solarsight-service replay` (`site.sh replay`)
+  measures it on a copy of the seed.
 
 ---
 
@@ -2381,12 +2447,34 @@ live.
 | **Cycles** | 11-22/23 | Daily sweep 2010–26 plus model predictions | Bartels wheel, Two Cycles, Magnetic Cycle (CH/AR by latitude; a filament ink until 12-06), **Darkness Catalogue** (one Darkest Pass per half-rotation) | Sketches and print drafts |
 | **Tracks: Drift, Skein, Wings** | 11-21/22 | `unet_7ch_scratch` detections, 2012–15 and 2010–26 | Centroid tracks in the Carrington frame: a film (Drift), a still (Skein), and a butterfly diagram from detections (Wings) | Final |
 | **The Excluded** | 11-25 | 180 QC-rejected daily frames | The methods section as the picture: grid of rejects with the pipeline's reason | Final, then judged weak ("tiled gallery of rejects") |
-| **Calibration Image** | 11-25 | One rejected 171 Å frame, 2019 lunar transit | "An eclipse no one on Earth saw"; 30 in print | Final |
+| **Calibration Image** | 11-25 | One rejected 171 Å frame, 2019 lunar transit | The frame shown large and alone, as archived (one gamma); 30 in print | Final |
 | **Transit Mosaic** | 11-25 | Same moment, 7 channels | Bands parallel to the Moon's edge, ordered by temperature | Final |
-| **Transit Film** | 11-25/26 | 3,207 frames of the 2019 transit | Seven-wedge film, re-registered on the lunar edge | v2 rendered |
+| **Transit Film** | 11-25/26 | 3,207 frames of the 2019 transit | Seven-wedge film, re-registered on the lunar edge | v2 rendered. A 171 Å-only cut in Calibration Image's tone (long exposures, 38.8 s, 1080 px) replaced the still on the course deck's closing slide, 12-11 (`outputs/slides/solarsight-course/make_transit_171.py`). On 12-13 its contrast was raised: the plain gamma left the quiet-Sun disc in a flat band (10–90% of disc pixels between 78 and 110 of 255), so Transit Film's local contrast (MGN's local term at 5–40 px of 2048, Moon pixels left out of the statistics so its edge gets no halo) is multiplied in, stronger on bright structure, thinned at the limb, with deeper mid-tones and a highlight shoulder (study in `art/_studies/transit-enhance/`). Fine detail rose about 4× and the web copies with it; re-tuned to AV1 2.7 MB, H.264 3.7 MB |
 | **Rotation** (Cycle 25) | 11-23/24 (+12-06) | JSOC synoptic 2024–25; CH/AR predictions | Two panels since 12-06: AR on 171, CH on 193 (a triptych with filaments on 304 until then), outlines carried by differential rotation; 13.4 min 4K; plus a reel (~83 s) with the U-Net explainer, its MAGFiLO beat and 304 pass removed 12-06 | In progress (pointing jerks unfixed; not re-rendered since 12-06) |
-| **Agreement, "Two Lights"** | 11-30/12-01 (+12-06) | Combined model `scss_nssc_heads_s42`, CR 2286–2298 | SCSS boundary in amber light, NSSC in azure; added, so agreement makes white; 6:30 film. 12-06 refinements (`art/agreement/sketch_afterglow.py`, 30 s 4K tests v2–v5): light spill and a short afterglow, one slow push-in tracking a coronal hole, a more textured Sun, and a framed layout (`framing.py`). The frame puts the Sun right of centre with a text column: key, film time and a live overlap readout (area inside both outlines ÷ area inside either) with its trace. A green agreement colour was tried and dropped (red–green colour-blind viewers lose the amber/agreement difference) | 6:30 film rendered (old look). The full 4K film in the 12-06 look was rendered 12-07 (`render_4k.py`): 12 auto-picked push-ins, one per rotation except one, with at least 20 s between them; resumable one-rotation segments. 6:30, 11,701 frames, 3840×2160, 1.15 GB, 10.7 h (`outputs/art/agreement/20261207-022613-film-4k-cr2286-2298-v5/`). Push-ins where the Sun passes under the text are not yet checked at full size. Brief numbers need updating |
+| **Agreement, "Two Lights"** | 11-30/12-01 (+12-06) | Combined model `scss_nssc_heads_s42`, CR 2286–2298 | SCSS boundary in amber light, NSSC in azure; added, so agreement makes white; 6:30 film. 12-06 refinements (`art/agreement/sketch_afterglow.py`, 30 s 4K tests v2–v5): light spill and a short afterglow, one slow push-in tracking a coronal hole, a more textured Sun, and a framed layout (`framing.py`). The frame puts the Sun right of centre with a text column: key, film time and a live overlap readout (area inside both outlines ÷ area inside either) with its trace. A green agreement colour was tried and dropped (red–green colour-blind viewers lose the amber/agreement difference) | 6:30 film rendered (old look). The full 4K film in the 12-06 look was rendered 12-07 (`render_4k.py`): 12 auto-picked push-ins, one per rotation except one, with at least 20 s between them; resumable one-rotation segments. 6:30, 11,701 frames, 3840×2160, 1.15 GB, 10.7 h (`outputs/art/agreement/20261207-022613-film-4k-cr2286-2298-v5/`). Push-ins where the Sun passes under the text are not yet checked at full size. Brief numbers need updating. The course deck's title slide (12-13) takes this piece's 2x camera (the 12-06 test's 13.0 s frame, recovered by template match): a 60 s loop of the turning Sun with outlines was tried and dropped (`make_title_turn.py`); it shows a 24 s grey loop of twelve hours of full-resolution 193 Å instead, no model: Helioviewer frames, 17 Dec 20:15 – 18 Dec 08:15 UT 2024, each turned to 02:15 UT by differential rotation so only the corona moves, Gaussian-blended in time (σ 37.5 s, gaps blended over), this look's grey with local detail 0.3, 1280×1080. Enhanced for the title on 12-13 (an addition, credited on the slide): local detail raised to 0.75 on bright corona (0.3 in the dark), and the corona's changes magnified 3× by linear Eulerian magnification (each pixel's change over about 1.5 s of film, i.e. 45 min of Sun time, times 2, added back; faded out in the dark corona, where it was mostly noise and turned the hole to grit). The share of the picture visibly changing per second rose from 15% to 24%. 3.7 MB as AV1, 5.2 MB as H.264 (see *Course deck videos* below); the study is in `art/_studies/title-enhance/`. Two hours at 300× (tried first) barely moved. 2,289 of 2,328 frames used: 16 flagged in QUALITY (a calibration sequence 20:00–20:25 UT on 12-17 with 3–18 s exposures, which Helioviewer's byte scaling leaves far too bright; they lit the first 12 h render's start) and 23 short-exposure ramp frames left out (`outputs/slides/solarsight-course/make_title_corona.py`) |
 | Survey Sheet, Potential, Thermometer, The Cut, Impression | 11-26 | Various | Design-forward proofs. Potential (iron-filings field lines from HMI, mismatch as subject) was the author's favourite. The Cut failed and was shelved | Proofs |
+
+**Course deck videos, made web-friendly (12-13).** The deck's three videos (title loop, a
+22 s Two Lights excerpt, the 171 Å transit) went from 19.0 MB of H.264, all fetched when the
+page opened, to the following (title and transit figures as enhanced later the same day):
+- **Two copies of each.** A 10-bit AV1 copy (SVT-AV1) comes first, and an 8-bit H.264 copy
+  (x264 veryslow, High@4.1) is the fallback for browsers without AV1. The two sets total
+  10.2 MB and 16.1 MB.
+- **Lazy loading.** Each video loads only when the slide before it is shown, so opening the
+  deck fetches only the title loop (3.7 MB with AV1).
+- **Settings from a VMAF sweep against lossless masters.** The Two Lights copies score at
+  least 93 mean and 90 in the worst 1% of frames. The title's fine, moving corona is expensive
+  at any setting, and more so once enhanced, so its copies aim at 3–4 MB instead (AV1 VMAF
+  85.6 mean). The transit, once its contrast was raised, would have been 7.4 MB (AV1) at its
+  first settings; it now sits at 2.7 MB (AV1 VMAF 90.7 mean, 87.5 worst 1%).
+- **One keyframe per clip.** SVT-AV1's default keyframe every ~6.7 s showed as dips in detail,
+  and VMAF's worst frames sat exactly on those keyframes.
+- **A 16-bit, undithered title master** added little (3%). Its fixed 8-bit dither was not
+  what made the title expensive.
+
+The masters (outside the deck, `outputs/slides/masters/`) are: the title's 8-bit and 16-bit
+renders, the transit render, and frames 60–719 of the 4K Two Lights film, which is where the
+excerpt was cut. `outputs/slides/solarsight-course/encode_web.py` makes all six copies.
 
 ### 14.4 Where the art fed back into the science
 
@@ -2516,6 +2604,8 @@ From the notes and sessions, in rough order of scientific value:
    - Tag the 55 unlabelled and 16 missed CH objects in `objects.csv` (about 2 hours).
    - A small gold set.
    - CHASM-SWPC (2017/2019/2022/2024, including the 2019 minimum) as a third reference.
+   - A head-to-head with SCSS-Net: its architecture retrained on these splits (no weights
+     are released) and scored on the same test frames.
    - NSSC's AR masks (18 GB, still zipped) for an independent AR check.
 2. **Magnetic input:** add an HMI channel. The disputed-detection test shows EUV can't
    separate filament channels from holes (CHRONNOS does this).
@@ -2600,12 +2690,15 @@ From the notes and sessions, in rough order of scientific value:
 10. **A query interface** (12-01 discussion): e.g. "dates when new coronal holes formed in the
    southern hemisphere", built on the daily predictions and tracks.
 11. **The feature atlas and inference app** (original goal 2). The inference API exists
-    (§13.1), and so does the live site (§13.3). Still to do:
-    - publish the model file as release `model-v1`; the URL is already in `MODELS`;
-    - build the container and test live fetching;
-    - run the hourly replay and decide whether hourly flicker needs provisional births;
-    - publish the package (PyPI);
-    - build the atlas.
+    (§13.1), and so does the live site (§13.3).
+    - Done 12-07: release `model-v1` published; the container built and running on the
+      workstation; live fetching works (first pass, §13.3).
+    - Still to do:
+      - run the hourly replay and decide whether hourly flicker needs provisional births;
+      - check the outline alignment in a browser;
+      - add a LICENSE file (`pyproject.toml` says MIT; the repository has no licence file);
+      - publish the package (PyPI);
+      - build the atlas.
 12. **Engineering:**
     - cut the CPU cost of a training sample (§9.4), roughly 54 → 20 ms:
       - cache the 512 px normalised inputs, since the lookup table and resize are
@@ -2623,11 +2716,69 @@ From the notes and sessions, in rough order of scientific value:
     - update the Agreement brief's numbers;
     - Potential at print density.
 
+### 17.1 Toward publication (assessment, 12-07)
+
+**Decision (12-07): no paper is planned.** The project is written up as coursework. This
+section stays as its limitations and future work. Before quoting a number, check it against
+§18.
+
+**What the work contributes.** No new solar physics. Findings about labels and methods:
+- **The labels.** Most of the disagreement between SCSS-Net and NSSC looks like inconsistency
+  within each label set, and that is probably the ~0.65 ceiling (§12.7). As far as is known,
+  this hasn't been published for these two training sets.
+- **One output per convention** matches each specialist, varies less by seed, and holds up
+  outside 2012–15 (§11.6). It applies a known idea, one output per annotator (Guan et al.
+  2018); it isn't a new method.
+- **A caution about quicklook data from a narrow window:** SCSS-only models score 0.22–0.60
+  on 2019 depending only on the seed (§11.6).
+- **Tracking:** 91% of on-disk "appearances" are east of the central meridian, so detections
+  can't be read as formation without correcting for where the model can see (§13.2).
+
+**Not new.**
+- Filament channels imitating coronal holes in EUV: Reiss et al. 2015 separate them using
+  features that include HMI statistics, and CATCH screens candidates by flux balance.
+- The solar-cycle reproduction is qualitative (§12.5).
+- Daily automated hole maps across cycle 24 exist: SPoCA in HEK, and CHRONNOS (check its
+  coverage before citing).
+
+What is distinctive is having both conventions side by side, with track IDs and a live feed.
+
+**What a journal paper needs,** by value for effort:
+1. Tag the 55 unlabelled and 16 missed objects (§11.2; about 2 hours).
+2. A head-to-head with SCSS-Net, its architecture retrained on these splits (§11.1).
+3. A third reference: CHASM-SWPC, which covers 2019, or the Reiss et al. 2024 benchmark
+   (too small to train on, the right size to evaluate on).
+4. A physical test that doesn't depend on a convention: coronal-hole area in a strip around
+   the central meridian against solar-wind speed at L1 3–4 days later (OMNI). The test is
+   standard, so there are published values to compare with.
+5. Quicklook against science-grade inputs: train on JSOC level-1.5 synoptic frames for the
+   same days, or argue for quicklook as the operational choice and measure what it costs.
+6. Regenerate or drop the SCSS-only products (§17 item 6); tie runs to commits (§15).
+
+**Venues.**
+- **IEEE VIS Arts Program (VISAP):** the closest to ready. Art that found faults in the
+  pipeline (§14.4), and a film of two conventions disagreeing (§14.3).
+- **A workshop paper or research note** (NeurIPS ML4PS, RNAAS): the label result with five
+  seeds.
+- **A journal** (Solar Physics, Space Weather, JSWSC): after items 2–5, in practice with a
+  co-author who works on coronal holes.
+- **JOSS**, for the package: after a LICENSE file, documentation and a statement of need.
+
+**Conditions for any of them.**
+- **Disclose AI assistance.** Much of the code, the analyses and these notes came out of
+  sessions with an AI assistant, and so did most of the errors in §18.
+- **Take every number and figure from stored outputs, by script, not from these notes.**
+  For example, a `scripts/paper_numbers.py` that reads `cross_eval_v4_seeds.seeds.json`,
+  `runs/<run>/metrics.json` and `outputs/diagnostics/test/<run>/diagnostics.json`, and writes
+  the numbers the paper uses (as LaTeX macros if the paper is in LaTeX). Where a number has
+  no file behind it, re-run the analysis or drop the number.
+
 ---
 
 ## 18. Errata: notes and files that disagree
 
-Check these before copying numbers from the existing notes into the report.
+Check these before copying numbers from the existing notes into the report. Better, take
+numbers from the stored outputs (§17.1). The status of each row is under the table.
 
 | # | Where | Says | Actually |
 |---|---|---|---|
@@ -2643,12 +2794,25 @@ Check these before copying numbers from the existing notes into the report.
 | 10 | `README.md` | Label-offset correction "off by default" | Off in the code default; **on** in `configs/preprocess.yaml` (−10, +5) and in `scss_net_v2` |
 | 11 | `preprocessing/samples.py` docstring | "156 pairs, almost all within 1 s" | 185 merged pairs, 3.5–31.5 s apart |
 | 12 | `intensity.py` docstring / GeneralNotes | 1,365 early files | 1,361 early-scaled frames in `daily_v2`, plus 7 `unknown_byte_scaling` |
-| 13 | `nssc_cache.py` docstring | Masks "May 2010 – May 2024" | First matched mask 2010-08-01; the "2018: 1 train" entry is a 2019-01-01 mask on a 2018-12-31 frame |
+| 13 | `nssc_cache.py` docstring | Masks "May 2010 – May 2024" | Right for the archive (3,824 masks, 2010-05-13 to 2024-05-31), but the first mask matched to a frame is 2010-08-01's; the "2018: 1 train" entry is a 2019-01-01 mask on a 2018-12-31 frame |
 | 14 | `daily_v2` / `nssc_v2` `preprocess_config.json` | `exclude_flags` without `unknown_byte_scaling` | It was applied; the metadata is stale |
 | 15 | Tracks run metadata | "SolarSight archive 2012-2015" | Parameters come from the daily tracks; check before citing a run as the 2012–15 version |
 | 16 | `README.md` roadmap | Visualisations unchecked | Explainer, network diagram and many art pieces exist; the atlas does not |
 | 17 | `scripts/compare_runs.py` | — | Handles CH/AR only; would fail on filament or `coronal_hole_nssc` runs |
 | 18 | `GeneralNotes.md` 11-30; §11.4–11.5 (two seeds per arm) | Two-output SCSS output vs SCSS specialist −0.017 to +0.004; cross-convention gain +0.02 to +0.04; shared costs 0.01–0.03 | Five seeds (§11.6): +0.004 [−0.014, +0.021]; +0.058; 0.016 / 0.009 against the two-output model. The two original SCSS seeds were the best two of five |
+| 19 | Session of 11-29 (memory) | NSSC labels are "SWPC lineage" | Drawn by SEPC forecasters: independent of SPoCA, and only partly of SWPC (cross-checked against SWPC maps) |
+| 20 | §13.3 draft (12-07) | Every archive frame has CROTA2 = 0 | 50 channel frames on 10 days are rolled about 180°, and about 3,900 by 0.01–0.5° |
+
+**Status (12-07).**
+- **Corrected at the source**, with a dated note where the source is a journal or a
+  notebook's results: rows 1–3, 5–13, 16 and 18. Rows 19 and 20 were corrected when found.
+- **Row 17:** `compare_runs.py` crashed on the current `runs/` directory. It now handles the
+  NSSC output and says that each run's test column is on its own labels.
+- **Still open:**
+  - row 4, the overwritten tables: a `diagnose_runs.py` re-run, and the script still
+    overwrites them (§17 item 12);
+  - row 14, the caches' metadata;
+  - row 15, the art run's metadata.
 
 ---
 
@@ -2688,6 +2852,7 @@ Check these before copying numbers from the existing notes into the report.
 | Where holes appear / disappear on the disk | 91% east of the CM / 83% west: mostly the model's view, not formation |
 | Live site seed catalogue | 5,925 tracked runs (23 unusable), 24,191 objects with outlines, 49 MB, built in 18 min; tables equal the parquet catalogue; API queries 9–83 ms |
 | Model file | `solarsight-coronal-holes-v1.pt`, 98.1 MB, SHA-256 7d992b5e…bda9c30 (byte-stable re-export) |
+| Live site, first pass (12-07) | 12 daily backfill frames tracked, ~6 s each including the Helioviewer fetch; 2–6 holes per frame (archive's previous 90 days: 1–7, mean 3.9) |
 
 ---
 
@@ -2742,6 +2907,9 @@ Check these before copying numbers from the existing notes into the report.
 - Xie, E. et al. 2021, *SegFormer* (MiT encoders), NeurIPS.
 - Isensee, F. et al. 2024, *nnU-Net Revisited: A Call for Rigorous Validation in 3D Medical
   Image Segmentation*, MICCAI (residual-encoder U-Nets against newer architectures).
+- Guan, M. Y., Gulshan, V., Dai, A. M., Hinton, G. E. 2018, *Who Said What: Modeling
+  Individual Labelers Improves Classification*, AAAI. One output per annotator: the closest
+  ML precedent for the two-output model (§11.5).
 
 ---
 
