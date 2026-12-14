@@ -416,7 +416,7 @@ sidecar):
 | MAGFiLO GONG images | 958 | 958 | 0 | 588 MB |
 | MAGFiLO → AIA | 6,706 (958 × 7) | 6,509 | 197 | 917 of 958 observations have all 7 channels; offset median 8.6 s |
 | HMI magnetograms | 156 (66 val + 90 test CH samples) | 156 | 0 | Offset median 10.6 s |
-| NSSC archive | manual browser download | CH subset unpacked to Ceph | — | Downloaded by the user (scripted downloads are blocked by policy on the cluster) |
+| NSSC archive | manual browser download (11-28); since 12-13 `scripts/fetch_nssc.py` | CH subset unpacked to Ceph | — | Downloaded by the user at first. The script reads only the CH masks from the 4.72 GB zip with HTTP range requests (about 22 MB, 37 s); its 3,824 files are byte-identical to the manual download |
 
 Art-only fetches:
 - JSOC synoptic: rotation pilot 2015 (5,714 files) and Cycle 25 (304 GB).
@@ -2374,6 +2374,10 @@ the 2026-12-13 21:00 UT frame (6,106 frames since 2010-06-02, 7/7 channels) is o
 deck's Live slide. In it, the outlines sit on the dark holes of Helioviewer's 193 Å image, so
 for a recent, unrolled frame the placement is right. The site draws SCSS-Net in blue and NSSC
 in orange, the reverse of the deck and the art (amber SCSS-Net, blue NSSC).
+The server's nginx (1.20.1, in front of the container) at first cut off responses after
+about 350 KB, at random depending on the client's speed: large slide images showed half-drawn
+and videos stopped. Spooling a response to disk was failing, and the user fixed it in nginx.
+Afterwards all 35 slide files downloaded identical to the local copies, three times over.
 
 **Still not checked:**
 - the outline alignment for a rolled frame (2018-04-21) and the limb circle;

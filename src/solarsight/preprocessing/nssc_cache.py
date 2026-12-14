@@ -6,7 +6,8 @@ the trainer and ``analysis.diagnostics`` read it unchanged.
 
 Labels: the coronal-hole (CH) submodule of the NSSC solar situation-awareness dataset
 (Li et al. 2026, Sci. Data 13, 1645; Science Data Bank doi:10.57760/sciencedb.space.03541,
-V3). One mask per day, 13 May 2010 - 31 May 2024 (3,824 masks; none in 2018, 18 days in
+V3; ``scripts/fetch_nssc.py`` downloads just these masks). One mask per day, 13 May 2010 -
+31 May 2024 (3,824 masks; none in 2018, 18 days in
 2021), drawn on AIA 193 mostly at 03-05 UT. 3,581 of them match a daily frame, the first
 on 2010-08-01; the one "2018" sample is a 2019-01-01 mask on a 2018-12-31 frame.
 Per the precursor preprint (arXiv:2508.06892): drawn by SEPC

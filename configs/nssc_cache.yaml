@@ -5,7 +5,8 @@
 # with their own byte scaling (intensity.frame_scaling); v1 decoded them with the later one.
 
 name: nssc_v2
-masks: "/mnt/ceph/users/kmclennan/solarsight/raw/nssc/Situation Awareness Dataset/CH/CH_npy"
+# The NSSC masks, as scripts/fetch_nssc.py writes them (from doi:10.57760/sciencedb.space.03541)
+masks: "data/raw/nssc/Situation Awareness Dataset/CH/CH_npy"
 frames_cache: data/processed/daily_v2
 train_cache: data/processed/scss_net_v2
 output_root: data/processed

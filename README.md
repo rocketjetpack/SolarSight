@@ -23,8 +23,16 @@ SolarSight has two goals:
 ## Quick start: coronal holes for any date
 
 ```bash
+# Linux with an NVIDIA GPU, macOS, Windows
 pip install "git+https://github.com/rocketjetpack/SolarSight.git"
+
+# Linux without an NVIDIA GPU: the same, with the CPU build of PyTorch
+pip install --extra-index-url https://download.pytorch.org/whl/cpu \
+    "git+https://github.com/rocketjetpack/SolarSight.git"
 ```
+
+This is all you need to run the released model, and a CPU is enough for it. To train, or to
+run the live site, see [Which install?](#which-install).
 
 ```python
 import solarsight
@@ -258,7 +266,26 @@ don't commit them.
 - Python **3.11 or 3.12** (`requires-python = ">=3.11,<3.13"`). Development uses 3.12.
 - [uv](https://docs.astral.sh/uv/) for environment and dependency management.
 - Git, with submodule support.
-- Optional: a CUDA-capable GPU for training. PyTorch is a core dependency.
+- An NVIDIA GPU for training and for running the model over the whole archive. Running the
+  released model on single dates needs only a CPU.
+
+### Which install?
+
+| What you want to do | Machine | Install |
+|---|---|---|
+| **Run the released model** (`solarsight.detect`, `load_model`) | Linux, no NVIDIA GPU | `pip install --extra-index-url https://download.pytorch.org/whl/cpu "git+https://github.com/rocketjetpack/SolarSight.git"` |
+| | Linux with an NVIDIA GPU | `pip install "git+https://github.com/rocketjetpack/SolarSight.git"` (uses the GPU when it's there) |
+| | macOS, Windows | `pip install "git+https://github.com/rocketjetpack/SolarSight.git"` (CPU) |
+| **Train, fetch and curate data, run the research scripts** | Linux with an NVIDIA GPU | Clone, then `uv sync --extra research` ([Install](#install)) |
+| | No NVIDIA GPU | Clone, then the CPU route in [Install](#install). Everything runs, but training is very slow. |
+| **Run the live site** | Any Linux server; a CPU is enough | The container in `deploy/README.md`. Its image already uses the CPU build. |
+| **Develop** (tests, lint, notebooks) | Any | Clone, then `uv sync --extra dev --extra art` |
+
+Which PyTorch build you get depends on the machine. On Linux, pip and `uv sync` install the
+CUDA build by default: about 6 GB with its NVIDIA libraries. It also runs on a machine with
+no GPU, just at that size. The CPU build has no NVIDIA libraries. On macOS and Windows, the
+default build is the CPU one. SolarSight uses an NVIDIA GPU when PyTorch can see one and the
+CPU otherwise; it doesn't use Apple's GPU.
 
 ### Install
 
@@ -280,10 +307,32 @@ uv sync --extra research
 # The live site (solarsight-service): the web extra
 uv sync --extra web
 
-# Everything, plus the development tools (pytest, ruff, mypy, JupyterLab, ...); dev
-# includes research and web
+# The art toolkit (solarsight.art: video writing, plotter geometry): the art extra
+uv sync --extra art
+
+# The development tools (pytest, ruff, mypy, JupyterLab, ...); dev includes research
+# and web but not art
 uv sync --extra dev
+
+# Everything
+uv sync --extra dev --extra art
 ```
+
+`uv sync` installs only the extras you name in that call and removes any others, so name
+every extra you want each time.
+
+**On Linux without an NVIDIA GPU,** `uv sync` still installs the CUDA build of PyTorch,
+because `uv.lock` pins the PyPI one. That works, at about 6 GB. To install the CPU build
+instead:
+
+```bash
+uv venv
+uv pip install --torch-backend=cpu -e ".[dev]"    # or ".[research]", ".[dev,art]", ...
+```
+
+This doesn't follow `uv.lock`, so versions can differ from the pinned ones. Run commands
+with `.venv/bin/python` or `uv run --no-sync`: plain `uv run` first syncs the environment
+to `uv.lock`, which brings the CUDA build back.
 
 If you need local environment variables, copy `.env.example` to `.env`. Git ignores `.env`.
 
@@ -362,6 +411,23 @@ Current ingest results:
 
 Rejected records are written to `data/annotations/reports/<archive>_invalid.json`, with the
 file name, error type and message for each.
+
+### NSSC coronal-hole masks
+
+The second set of coronal-hole labels comes from the NSSC solar situation-awareness dataset
+(Li et al. 2026, *Sci. Data* 13, 1645; data
+[doi:10.57760/sciencedb.space.03541](https://doi.org/10.57760/sciencedb.space.03541),
+CC BY 4.0): 3,824 daily masks drawn on AIA 193 Å, May 2010 – May 2024. They are published
+inside one 4.7 GB zip. `scripts/fetch_nssc.py` downloads only the masks, about 22 MB of it,
+by reading the zip with HTTP range requests, and checks each file's CRC:
+
+```bash
+uv run python scripts/fetch_nssc.py   # -> data/raw/nssc/Situation Awareness Dataset/CH/CH_npy/
+```
+
+`configs/nssc_cache.yaml` reads them from there, and `scripts/build_nssc_cache.py` puts them
+on the daily-sweep frames (`data/processed/daily_v2`) as the `nssc_v2` training cache. The
+download uses the endpoints Science Data Bank's own page uses, which aren't a documented API.
 
 ---
 
@@ -526,13 +592,15 @@ uv run python scripts/compare_runs.py                        # runs/*/metrics.js
 ## Development
 
 ```bash
-uv sync --extra dev
+uv sync --extra dev --extra art
 
 uv run pytest              # run tests (testpaths=tests, pythonpath=src)
 uv run pytest --cov=solarsight
 uv run ruff check .        # lint: pycodestyle, pyflakes, isort, pyupgrade; line length 100
 uv run mypy src
 ```
+
+Without `--extra art`, the 11 tests of the art toolkit are skipped, not failed.
 
 The project log in `notes/GeneralNotes.md` records design decisions, with dates. Add to it
 when you make a choice that affects the data or the model.
